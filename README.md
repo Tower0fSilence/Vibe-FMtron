@@ -63,8 +63,13 @@ VIBE FM the limits lift:
       SEQ page edited with keys, pads, touch and encoders. Verified:
       vibe-check PASSED (storage + MIDI exercised), default groove renders
       and plays in wasmtest.
-- [ ] **M3 pages** — SOUND (24 instruments) · SEQ (step grid) · BROKEN ·
-      MIXER (SDK 11 track parameters) · GLOBAL, touch on tabs/rows/steps.
+- [x] **M3 pages** — house layout on K1–K6 + a tappable tab row: SOUND
+      (24-instrument browser, per-track ½/1/2 speed + ±10 % varispeed) ·
+      BROKEN (the tape-damage page) · MIXER (level/pan/mute/solo rows) ·
+      GLOBAL (tempo/master/hiss/aux-in, clear/default pattern) · PATTERN
+      (slots A–D in `vibe_store_*`) · SEQ (step grid). Pad LEDs mirror the
+      playing drum step. **Stage view** (960×540): rotating tape reels over a
+      big clickable step grid. FOCUS (`vf_*`) on every page.
 - [ ] **M4** — icon, full `vibe-check`, emulator + plugin play test, release
       `.zip`, submit to the hub by 18 Dec 2026.
 

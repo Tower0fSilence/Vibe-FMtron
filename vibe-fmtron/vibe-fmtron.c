@@ -38,7 +38,10 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
        P_MIXP1, P_MIXP2, P_MIXP3, P_MIXP4, P_MIXP5, P_MIXP6,
        P_MIXM1, P_MIXM2, P_MIXM3, P_MIXM4, P_MIXM5, P_MIXM6,
        P_MIXS1, P_MIXS2, P_MIXS3, P_MIXS4, P_MIXS5, P_MIXS6,
-       P_MIXSEL, P_COUNT };
+       P_MIXSEL,
+       P_VARI1, P_VARI2, P_VARI3, P_VARI4, P_VARI5,          /* per tape-track varispeed -10..+10 % */
+       P_COUNT };
+#define PVARI(t) (P_VARI1 + (t))
 #define PINST(t) (P_INST + (t))          /* tape track t (0..4) instrument parameter index */
 #define PSPD(t)  (P_SPD1 + (t))          /* tape track t speed parameter index */
 #define PMIXL(t) (P_MIXL1 + (t))         /* mixer level, track t (0..5; 5 = drums) */
@@ -93,6 +96,11 @@ static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument c
   { "mix_5_solo", "T5 Solo", 0.0f, 1.0f, 0.0f, "", 2, 0 },
   { "mix_6_solo", "Drums Solo", 0.0f, 1.0f, 0.0f, "", 2, 0 },
   { "mix_select", "Track", 1.0f, 6.0f, 1.0f, "", 6, 0 },
+  { "vari_t1", "T1 Varispeed", -10.0f, 10.0f, 0.0f, "%", 0, 0 },
+  { "vari_t2", "T2 Varispeed", -10.0f, 10.0f, 0.0f, "%", 0, 0 },
+  { "vari_t3", "T3 Varispeed", -10.0f, 10.0f, 0.0f, "%", 0, 0 },
+  { "vari_t4", "T4 Varispeed", -10.0f, 10.0f, 0.0f, "%", 0, 0 },
+  { "vari_t5", "T5 Varispeed", -10.0f, 10.0f, 0.0f, "%", 0, 0 },
 };
 static const char *const GROUPS[P_COUNT] = {
   "OUTPUT", "GLOBAL · TEMPO", "AUX IN · TAPE",
@@ -104,6 +112,7 @@ static const char *const GROUPS[P_COUNT] = {
   "MIX · MUTE", "MIX · MUTE", "MIX · MUTE", "MIX · MUTE", "MIX · MUTE", "MIX · MUTE",
   "MIX · SOLO", "MIX · SOLO", "MIX · SOLO", "MIX · SOLO", "MIX · SOLO", "MIX · SOLO",
   "MIX · SELECT",
+  "T1 · SPEED", "T2 · SPEED", "T3 · SPEED", "T4 · SPEED", "T5 · SPEED",
 };
 static volatile uint32_t param_req = 1;             /* control flow counts up; audio compares */
 
@@ -188,7 +197,7 @@ static uint32_t samp_ctr;
 static float a_master, a_bfilt, a_bsat, a_bnoise, a_bmotor, a_hiss, a_aux, a_bpm;
 static int a_motmode;
 static int a_tinst[5];                       /* per tape-track instrument (audio cache) */
-static float a_tspeed[5];                    /* per tape-track tape speed multiplier */
+static float a_tspeed[5], a_vari[5];         /* per tape-track tape speed + varispeed multipliers */
 static float a_mixlev[6], a_mixpan[6];
 static int a_audible[6];                     /* mixer mute/solo result, per track */
 static voice hiss_v;                  /* the looping tape-hiss texture (its own decoder) */
@@ -244,6 +253,7 @@ static void params_refresh(void)
     a_tinst[t] = is2 < 0 ? 0 : (is2 > 23 ? 23 : is2);
     int sp = (int)(vibe_param_get(PSPD(t)) + 0.5f);
     a_tspeed[t] = sp <= 0 ? 0.5f : (sp >= 2 ? 2.0f : 1.0f);   /* per-track tape speed 1/2, 1, 2 */
+    a_vari[t] = 1.0f + vd_clamp(vibe_param_get(PVARI(t)), -10.0f, 10.0f) * 0.01f;
   }
   int any_solo = 0;
   for (int t = 0; t < 6; t++) {
@@ -363,30 +373,42 @@ static void pat_default(pattern_t *p)
   p->drum[14] |= (uint16_t)(1u << 5);                                      /* open hat */
 }
 #define PAT_BYTES (4 + 5 * 16 * 3 + 16 * 2)
-static void pat_save(void)                          /* control flow (from draw, debounced) */
+static void pat_write(const char *name)             /* control flow: the scratch pattern (latest edits) */
 {
   uint8_t b[PAT_BYTES];
   memcpy(b, "VFP1", 4);
   int k = 4;
-  const pattern_t *p = &pat_scratch;               /* the latest edits, published or not */
+  const pattern_t *p = &pat_scratch;
   for (int t = 0; t < 5; t++) for (int s = 0; s < 16; s++) {
     b[k++] = p->t[t][s].on; b[k++] = p->t[t][s].note; b[k++] = p->t[t][s].vel;
   }
   for (int s = 0; s < 16; s++) { b[k++] = (uint8_t)p->drum[s]; b[k++] = (uint8_t)(p->drum[s] >> 8); }
-  vibe_store_write("pattern.bin", b, sizeof b);
+  vibe_store_write(name, b, sizeof b);
+}
+static void pat_save(void) { pat_write("pattern.bin"); }
+static int pat_parse(const uint8_t *b, int n, pattern_t *p)
+{
+  if (n != PAT_BYTES || memcmp(b, "VFP1", 4)) return 0;
+  int k = 4;
+  for (int t = 0; t < 5; t++) for (int s = 0; s < 16; s++) {
+    p->t[t][s].on = b[k] != 0; p->t[t][s].note = b[k + 1] > 127 ? 60 : b[k + 1]; p->t[t][s].vel = b[k + 2]; k += 3;
+  }
+  for (int s = 0; s < 16; s++) { p->drum[s] = (uint16_t)(b[k] | b[k + 1] << 8); k += 2; }
+  return 1;
+}
+static const char *const SLOT_NAMES[4] = { "slot_a.bin", "slot_b.bin", "slot_c.bin", "slot_d.bin" };
+static int pat_slot_load(int i)
+{
+  uint8_t b[PAT_BYTES];
+  int n = vibe_store_read(SLOT_NAMES[i], b, sizeof b);
+  return pat_parse(b, n, &pat_scratch);
 }
 static void pat_load(void)                          /* vibe_on_init: alone, before the flows run */
 {
   uint8_t b[PAT_BYTES];
   pattern_t *p = &pat_buf[0];
   int n = vibe_store_read("pattern.bin", b, sizeof b);
-  if (n == PAT_BYTES && !memcmp(b, "VFP1", 4)) {
-    int k = 4;
-    for (int t = 0; t < 5; t++) for (int s = 0; s < 16; s++) {
-      p->t[t][s].on = b[k] != 0; p->t[t][s].note = b[k + 1] > 127 ? 60 : b[k + 1]; p->t[t][s].vel = b[k + 2]; k += 3;
-    }
-    for (int s = 0; s < 16; s++) { p->drum[s] = (uint16_t)(b[k] | b[k + 1] << 8); k += 2; }
-  } else
+  if (!pat_parse(b, n, p))
     pat_default(p);
   pat_buf[1] = pat_buf[0];
   pat_live = pat_buf[0];
@@ -420,7 +442,7 @@ static void seq_trigger(int step, int frame_n, float step_samples)
       if (oi >= 0 && V[oi].env.stage) vd_env_gate(&V[oi].env, 0);
       vibe_midi_send_at((uint8_t)(0x80 + t), trk_note[t], 0, frame_n);
     }
-    int vi = start_tape(s->note, s->vel / 127.0f, a_tinst[t], a_tspeed[t], t, 1);
+    int vi = start_tape(s->note, s->vel / 127.0f, a_tinst[t], a_tspeed[t] * a_vari[t], t, 1);
     trk_voice[t] = vi; trk_note[t] = s->note;
     trk_gate[t] = (int)(step_samples * 0.9f) + 1;
     vibe_midi_send_at((uint8_t)(0x90 + t), s->note, s->vel, frame_n);
@@ -441,7 +463,7 @@ static int help, last_note = -1;
 static const char *const HELP[] = {
   "KEYS / MIDI / DAW", "play the selected track",
   "PLAY / STOP",        "groovebox transport (follows the DAW when it plays)",
-  "K6",                 "SEQ page: steps, pads, touch",
+  "K1-K6 / tabs",       "SOUND · BROKEN · MIX · GLOBAL · PATTERN · SEQ",
   "SEQ: ENTER",         "toggle step (drums: selected lane)",
   "SEQ: ENC 1-3",       "note / velocity / octave",
   "SEQ: ENC 4",         "track instrument",
@@ -459,8 +481,18 @@ static const char *const HELP[] = {
 #define SEQ_GPITCH 30
 #define SEQ_CELLW 19
 #define SEQ_CELLH 20
-static int page;                              /* 0 = main (Broken), 1 = SEQ */
+/* stage grid geometry (960x540, shared by vibe_on_stage and VIBE_EV_STAGE) */
+#define ST_GX0 80
+#define ST_GY0 170
+#define ST_GCW 50
+#define ST_GPITCH 44
+static uint16_t stage_fb[960 * 540];
+enum { PG_BROKEN, PG_SOUND, PG_MIX, PG_GLOBAL, PG_PATTERN, PG_SEQ };   /* K2 K1 K3 K4 K5 K6 */
+static int page = PG_BROKEN;                  /* the start (playing) page is BROKEN */
+static int last_page = -1;
 static int sel_trk, cursor_step, sel_lane;    /* SEQ editing state */
+static int sound_cursor, mix_cursor, pat_cursor;   /* SOUND / MIX / PATTERN page cursors */
+static int slot_has[4];                       /* pattern slots A-D: refreshed on page entry */
 static uint64_t save_due;
 static int inst_of_track(int t)
 {
@@ -471,6 +503,10 @@ static float spd_of_track(int t)
 {
   int s = (int)(vibe_param_get(PSPD(t)) + 0.5f);
   return s <= 0 ? 0.5f : (s >= 2 ? 2.0f : 1.0f);
+}
+static float vari_of_track(int t)
+{
+  return 1.0f + vd_clamp(vibe_param_get(PVARI(t)), -10.0f, 10.0f) * 0.01f;
 }
 static void pat_mark(void) { pat_publish(); save_due = vibe_frames() + (uint64_t)(SR * 0.5f); }
 static void toggle_tape(int t, int s)
@@ -495,6 +531,43 @@ static void cycle_inst(int t, int dir)
   vibe_param_set(PINST(t), (float)v);
   param_req++;
 }
+static void bump_param(int p, float detents);   /* defined below with the control flow */
+static void enc_page(const vibe_event *e)    /* encoders on the SOUND / MIX / GLOBAL / PATTERN pages */
+{
+  int dir = e->value >= 0 ? 1 : -1;
+  int t = sel_trk < 5 ? sel_trk : 0;
+  if (page == PG_SOUND) {
+    if (e->id == VE_DATA) sound_cursor = (sound_cursor + dir + 24) % 24;
+    else if (e->id == VE_1) {
+      int v = (int)(vibe_param_get(PSPD(t)) + 0.5f) + dir;
+      vibe_param_set(PSPD(t), (float)(((v % 3) + 3) % 3));
+      param_req++;
+    } else if (e->id == VE_2) {
+      float v = vibe_param_get(PVARI(t)) + (float)dir;
+      vibe_param_set(PVARI(t), v < -10.0f ? -10.0f : (v > 10.0f ? 10.0f : v));
+      param_req++;
+    } else if (e->id == VE_A) {
+      sel_trk = (t + dir + 5) % 5;
+      vibe_param_set(P_MIXSEL, (float)(sel_trk + 1));
+      param_req++;
+    }
+  } else if (page == PG_MIX) {
+    if (e->id == VE_DATA || e->id == VE_A) {
+      mix_cursor = (mix_cursor + dir + 6) % 6;
+      vibe_param_set(P_MIXSEL, (float)(mix_cursor + 1));
+      param_req++;
+    } else if (e->id == VE_1) bump_param(PMIXL(mix_cursor), e->value);
+    else if (e->id == VE_2) bump_param(PMIXP(mix_cursor), e->value);
+  } else if (page == PG_GLOBAL) {
+    if (e->id == VE_DATA) { bump_param(P_BPM, e->value); vibe_tempo_set(vibe_param_get(P_BPM)); }
+    else if (e->id == VE_A) bump_param(P_MASTER, e->value);
+    else if (e->id == VE_1) bump_param(P_HISS, e->value);
+    else if (e->id == VE_2) bump_param(P_AUXIN, e->value);
+    else if (e->id == VE_B) bump_param(P_MOTMODE, e->value >= 0 ? 1.0f : -1.0f);
+  } else if (page == PG_PATTERN) {
+    if (e->id == VE_DATA) pat_cursor = (pat_cursor + dir + 4) % 4;
+  }
+}
 static void bump_param(int p, float detents)
 {
   const vibe_param *d = &PARAMS[p];
@@ -508,6 +581,7 @@ void vibe_on_init(float sample_rate)
 {
   SR = sample_rate;
   vibe_notes(VIBE_NOTES);
+  vibe_stage(stage_fb, 960, 540, 0x0B0A10, VIBE_STAGE_REPLACES);
   for (int i = 0; i < 24; i++) INST_CHOICES[i] = VB_INSTS[i].name;
   for (int t = 0; t < 5; t++) PARAMS[PINST(t)].choices = INST_CHOICES;
   vibe_params(PARAMS, P_COUNT);
@@ -516,7 +590,8 @@ void vibe_on_init(float sample_rate)
   vf_clicks(1);
   vibe_label(VB_F1, "FILTER"); vibe_label(VB_F2, "SAT"); vibe_label(VB_F3, "NOISE");
   vibe_label(VB_F4, "MOTOR");  vibe_label(VB_F5, "INST"); vibe_label(VB_F6, "MODE");
-  vibe_label(VB_K6, "SEQ");
+  vibe_label(VB_K1, "SOUND"); vibe_label(VB_K2, "BROKEN"); vibe_label(VB_K3, "MIX");
+  vibe_label(VB_K4, "GLOBAL"); vibe_label(VB_K5, "PATTERN"); vibe_label(VB_K6, "SEQ");
   vibe_clock_out(1);                   /* MIDI clock out at our tempo (silent while a host leads) */
   vibe_tempo_set(vibe_param_get(P_BPM));
   pat_load();                          /* saved pattern, or the default groove */
@@ -550,13 +625,63 @@ void vibe_on_event(const vibe_event *e)
     vibe_transport_out(0);
     return;
   }
-  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_K6) { page = 1; return; }
-  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_ENTER && page) {
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id >= VB_K1 && e->id <= VB_K6) {
+    static const int kpage[6] = { PG_SOUND, PG_BROKEN, PG_MIX, PG_GLOBAL, PG_PATTERN, PG_SEQ };
+    page = kpage[e->id - VB_K1];
+    return;
+  }
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_ENTER && page == PG_SEQ) {
     if (sel_trk < 5) toggle_tape(sel_trk, cursor_step); else toggle_lane(sel_lane, cursor_step);
     return;
   }
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_ENTER && page == PG_SOUND) {
+    vibe_param_set(PINST(sel_trk < 5 ? sel_trk : 0), (float)sound_cursor);
+    param_req++;
+    return;
+  }
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_ENTER && page == PG_MIX) {
+    float cur = vibe_param_get(PMIXM(mix_cursor));
+    vibe_param_set(PMIXM(mix_cursor), cur > 0.5f ? 0.0f : 1.0f);
+    param_req++;
+    return;
+  }
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_ENTER && page == PG_PATTERN) {
+    if (pat_slot_load(pat_cursor)) pat_mark();
+    return;
+  }
   if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F5) {     /* next instrument of the selected track */
-    cycle_inst(sel_trk < 5 ? sel_trk : 0, 1);
+    if (page == PG_SOUND) {
+      int t = sel_trk < 5 ? sel_trk : 0;
+      vibe_param_set(PINST(t), (float)sound_cursor);
+      param_req++;
+    } else
+      cycle_inst(sel_trk < 5 ? sel_trk : 0, 1);
+    return;
+  }
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F1 && page == PG_PATTERN) {  /* save pattern slot */
+    pat_write(SLOT_NAMES[pat_cursor]);
+    slot_has[pat_cursor] = 1;
+    return;
+  }
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F1 && page == PG_MIX) {      /* solo toggle */
+    float cur = vibe_param_get(PMIXS(mix_cursor));
+    vibe_param_set(PMIXS(mix_cursor), cur > 0.5f ? 0.0f : 1.0f);
+    param_req++;
+    return;
+  }
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F1 && page == PG_GLOBAL) {   /* clear the pattern */
+    memset(&pat_scratch, 0, sizeof pat_scratch);
+    pat_mark();
+    return;
+  }
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F2 && page == PG_GLOBAL) {   /* default groove */
+    pat_default(&pat_scratch);
+    pat_mark();
+    return;
+  }
+  if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F2 && page == PG_PATTERN) {  /* clear the pattern */
+    memset(&pat_scratch, 0, sizeof pat_scratch);
+    pat_mark();
     return;
   }
   if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F6) {     /* next motor mode */
@@ -571,12 +696,12 @@ void vibe_on_event(const vibe_event *e)
       if (e->down) queue_push(1, e->id & 15, e->value > 0.0f ? e->value : 0.9f, 0, 1.0f, 5);
     } else
       queue_push(0, e->id, e->down ? (e->value > 0.0f ? e->value : 0.01f) : 0.0f,
-                 inst_of_track(sel_trk), spd_of_track(sel_trk), sel_trk);
+                 inst_of_track(sel_trk), spd_of_track(sel_trk) * vari_of_track(sel_trk), sel_trk);
     if (e->down) last_note = e->id;
     break;
   case VIBE_EV_PAD:
     if (!e->down) break;
-    if (page) {
+    if (page == PG_SEQ) {
       if (sel_trk < 5) toggle_tape(sel_trk, e->id & 15);
       else toggle_lane(e->id & 15, cursor_step);
     } else
@@ -591,12 +716,12 @@ void vibe_on_event(const vibe_event *e)
     if (e->id == P_BPM) vibe_tempo_set(e->value);
     break;
   case VIBE_EV_ENCODER:
-    if (!page) {
+    if (page == PG_BROKEN) {
       if (e->id >= VE_1 && e->id <= VE_4) bump_param(P_BFILT + e->id, e->value);
       else if (e->id == VE_A) bump_param(P_MASTER, e->value);
       else if (e->id == VE_B) bump_param(P_MOTMODE, e->value >= 0 ? 1.0f : -1.0f);
       else if (e->id == VE_DATA) { bump_param(P_BPM, e->value); vibe_tempo_set(vibe_param_get(P_BPM)); }
-    } else {
+    } else if (page == PG_SEQ) {
       int dir = e->value >= 0 ? 1 : -1;
       if (e->id == VE_DATA) {
         cursor_step = (cursor_step + dir + 16) & 15;
@@ -613,13 +738,40 @@ void vibe_on_event(const vibe_event *e)
       } else if (e->id == VE_1) {
         sel_lane = (sel_lane + dir + 16) & 15;
       }
-    }
+    } else
+      enc_page(e);
     break;
   case VIBE_EV_TOUCH:
-    if (page && e->id == VIBE_TOUCH_DOWN) {
+    if (e->id == VIBE_TOUCH_DOWN) {
       int x = VIBE_TOUCH_X(e), y = VIBE_TOUCH_Y(e);
-      int col = (x - SEQ_GX0) / SEQ_GCW, row = (y - SEQ_GY0) / SEQ_GPITCH;
-      if (col >= 0 && col < 16 && row >= 0 && row < 6 && x >= SEQ_GX0 && y >= SEQ_GY0) {
+      if (y >= 40 && y < 68 && x >= 10) {                    /* the tab row (every page) */
+        int i = (x - 10) / 76;
+        if (i >= 0 && i < 6) page = i;
+      } else if (page == PG_SEQ) {
+        int col = (x - SEQ_GX0) / SEQ_GCW, row = (y - SEQ_GY0) / SEQ_GPITCH;
+        if (col >= 0 && col < 16 && row >= 0 && row < 6 && x >= SEQ_GX0 && y >= SEQ_GY0) {
+          sel_trk = row;
+          vibe_param_set(P_MIXSEL, (float)(row + 1));
+          param_req++;
+          cursor_step = col;
+          if (row < 5) toggle_tape(row, col);
+        }
+      } else if (page == PG_SOUND && y >= 92) {              /* tap an instrument: select it */
+        int row = (y - 92) / 17, col = (x - 16) / 224;
+        int idx = row * 2 + col;
+        if (col >= 0 && col < 2 && row >= 0 && row < 12 && idx < 24) {
+          sound_cursor = idx;
+          vibe_param_set(PINST(sel_trk < 5 ? sel_trk : 0), (float)idx);
+          param_req++;
+        }
+      }
+    }
+    break;
+  case VIBE_EV_STAGE:
+    if (e->id == VIBE_STAGE_DOWN) {
+      int x = VIBE_STAGE_X(e), y = VIBE_STAGE_Y(e);
+      int col = (x - ST_GX0) / ST_GCW, row = (y - ST_GY0) / ST_GPITCH;
+      if (col >= 0 && col < 16 && row >= 0 && row < 6 && x >= ST_GX0 && y >= ST_GY0) {
         sel_trk = row;
         vibe_param_set(P_MIXSEL, (float)(row + 1));
         param_req++;
@@ -766,8 +918,177 @@ static void bar_row(int y, const char *name, float v, int enc)
   vg_text(vg_ftoa(v * 100.0f, 0, buf), 400, y, VG_MED, INK, VG_LEFT);
   vibe_led_ring(enc, v, 0);
 }
+void vibe_on_stage(uint16_t *fb, int w, int h)   /* the big picture: tape reels + the step grid, clickable */
+{
+  (void)fb; (void)w; (void)h;
+  vg_clear(0x0B0A10);
+  vg_text("VIBE FMTRON", 480, 14, VG_BIG | VG_X2, LAV, VG_CENTER);
+  float ang = seq_playing_disp ? (float)(vibe_frames() % 628318u) * 0.00001f
+                               : (float)(seq_step_disp < 0 ? 0 : seq_step_disp) * 0.39f;
+  const float reels[2][2] = { { 250, 108 }, { 710, 108 } };
+  for (int r = 0; r < 2; r++) {
+    float cx = reels[r][0], cy = reels[r][1], rad = 52.0f;
+    vg_circle(cx, cy, rad, CELL);
+    vg_circle(cx, cy, rad * 0.24f, ICE);
+    for (int k = 0; k < 3; k++) {
+      float a = ang + (float)k * 0.3333f;
+      float c = vd_sin(a + 0.25f), s = vd_sin(a);
+      vg_line(cx + c * rad * 0.3f, cy + s * rad * 0.3f, cx + c * rad * 0.92f, cy + s * rad * 0.92f, 7, LAV);
+    }
+  }
+  vg_line(290, 152, 480, 168, 5, ICE);
+  vg_line(480, 168, 670, 152, 5, ICE);
+  int disp = seq_step_disp;
+  if (disp >= 0) vg_rect(ST_GX0 + disp * ST_GCW - 3, ST_GY0 - 5, ST_GCW - 4, 6 * ST_GPITCH + 4, 0x161228);
+  for (int t = 0; t < 6; t++) {
+    int y = ST_GY0 + t * ST_GPITCH;
+    for (int s = 0; s < 16; s++) {
+      int x = ST_GX0 + s * ST_GCW;
+      uint32_t col;
+      if (t < 5) col = pat_scratch.t[t][s].on ? LAV : CELL;
+      else {
+        uint16_t bits = pat_scratch.drum[s];
+        int cnt = 0;
+        for (int l = 0; l < 16; l++) if (bits & (1u << l)) cnt++;
+        col = vg_mix(CELL, ICE, cnt * 0.14f);
+      }
+      vg_rect(x, y, 42, 32, col);
+      if (t == sel_trk && s == cursor_step) vg_frame(x - 3, y - 3, 48, 38, 3, ICE);
+    }
+  }
+  vg_text("click a step · on the device K6 SEQ, pads and keys do the same", 480, 492, VG_MED, MUTED, VG_CENTER);
+}
+static const char *const TAB_NAMES[6] = { "BROKEN", "SOUND", "MIX", "GLOBAL", "PATTERN", "SEQ" };
+static void draw_tabs(void)                   /* y 41-67, tappable (the event mirrors this geometry) */
+{
+  for (int i = 0; i < 6; i++) {
+    int x = 10 + i * 76;
+    vg_round(x, 41, 70, 26, 5, i == page ? LAV : CELL);
+    vg_text(TAB_NAMES[i], x + 35, 47, VG_BOLD, i == page ? 0x000000u : MUTED, VG_CENTER);
+  }
+}
+static void pad_lights(void)                  /* the 16 pads mirror the drums at the playing step */
+{
+  int disp = seq_step_disp;
+  for (int lane = 0; lane < 16; lane++) {
+    uint32_t col = (lane == 0 || lane == 2) ? 0xFF9A5Cu : (lane < 6 ? LAV : ICE);
+    float lvl = 0.10f;
+    if (disp >= 0 && (pat_scratch.drum[disp] & (1u << lane))) lvl = 1.0f;
+    if (page == PG_SEQ && sel_trk == 5 && lane == sel_lane) lvl = 0.55f;
+    vibe_led_pad(lane, col, lvl);
+  }
+}
 static const char *const SEQ_LANES[16] = { "KICK", "KICK2", "SNARE", "FLAM", "HAT", "OPEN HAT", "SNR LONG", "RIM",
                                           "SNR SHT", "TOM 1", "TOM 2", "CRASH", "RIDE", "RIDE EDGE", "SPLASH", "CRASH 2" };
+static void page_header(const char *title)
+{
+  char buf[16];
+  vg_text(title, 16, 10, VG_BIG, LAV, VG_LEFT);
+  vg_text(vg_itoa((int)(vibe_param_get(P_BPM) + 0.5f), buf), 464, 10, VG_BIG, ICE, VG_RIGHT);
+  vg_text(seq_playing_disp ? "PLAY" : "STOP", 348, 16, VG_MED, seq_playing_disp ? ICE : MUTED, VG_LEFT);
+  draw_tabs();
+}
+static void draw_sound_page(void)
+{
+  char buf[16];
+  vg_clear(0x0B0A10);
+  page_header("SOUND");
+  int t = sel_trk < 5 ? sel_trk : 0;
+  vg_text("T", 16, 68, VG_MED, MUTED, VG_LEFT);
+  vg_text(vg_itoa(t + 1, buf), 30, 68, VG_MED, INK, VG_LEFT);
+  vg_text(VB_INSTS[inst_of_track(t)].name, 52, 68, VG_MED, ICE, VG_LEFT);
+  vg_text("SPEED", 230, 68, VG_MED, MUTED, VG_LEFT);
+  vg_text(SPEED_MODES[(int)(vibe_param_get(PSPD(t)) + 0.5f)], 290, 68, VG_MED, INK, VG_LEFT);
+  vg_text("VARI", 350, 68, VG_MED, MUTED, VG_LEFT);
+  vg_text(vg_itoa((int)(vibe_param_get(PVARI(t)) + 0.5f), buf), 404, 68, VG_MED, INK, VG_LEFT);
+  int cur = inst_of_track(t);
+  for (int i = 0; i < 24; i++) {
+    int x = 16 + (i & 1) * 224, y = 92 + (i / 2) * 17;
+    if (i == sound_cursor) vg_rect(x - 4, y - 2, 216, 16, LAV);
+    vg_text(VB_INSTS[i].name, x + 2, y, VG_SMALL, i == sound_cursor ? 0x000000u : (i == cur ? ICE : MUTED), VG_LEFT);
+  }
+  vg_text("DATA browse · ENTER/F5 select · ENC1 speed · ENC2 varispeed · A track", 16, 296, VG_SMALL, MUTED, VG_LEFT);
+  vf_begin();
+  vf_encoder(VE_DATA, 16 + (sound_cursor & 1) * 224, 92 + (sound_cursor / 2) * 17, 216, 16);
+  vf_key(VB_ENTER, 16 + (sound_cursor & 1) * 224, 92 + (sound_cursor / 2) * 17, 216, 16);
+  vf_end(ICE);
+  pad_lights();
+}
+static void draw_mix_page(void)
+{
+  vg_clear(0x0B0A10);
+  page_header("MIXER");
+  for (int t = 0; t < 6; t++) {
+    int y = 84 + t * 30, sel = t == mix_cursor;
+    char lb[8];
+    if (t < 5) { lb[0] = 'T'; lb[1] = (char)('1' + t); lb[2] = 0; }
+    else { lb[0] = 'D'; lb[1] = 'R'; lb[2] = 'M'; lb[3] = 'S'; lb[4] = 0; }
+    vg_text(lb, 16, y + 2, VG_SMALL, sel ? ICE : MUTED, VG_LEFT);
+    float lev = vibe_param_get(PMIXL(t)), pan = vibe_param_get(PMIXP(t));
+    vg_rect(70, y + 2, 190, 12, CELL);
+    vg_rect(70, y + 2, (int)(190.0f * vd_clamp(lev, 0.0f, 1.0f)), 12, LAV);
+    vg_rect(275, y + 7, 80, 2, CELL);
+    vg_circle(315.0f + pan * 40.0f, y + 8, 6, ICE);
+    int mute = vibe_param_get(PMIXM(t)) > 0.5f, solo = vibe_param_get(PMIXS(t)) > 0.5f;
+    vg_round(375, y, 26, 18, 3, mute ? ICE : CELL);
+    vg_text("M", 388, y + 2, VG_SMALL, mute ? 0x000000u : MUTED, VG_CENTER);
+    vg_round(407, y, 26, 18, 3, solo ? LAV : CELL);
+    vg_text("S", 420, y + 2, VG_SMALL, solo ? 0x000000u : MUTED, VG_CENTER);
+    if (sel) vg_frame(66, y - 3, 372, 22, 2, ICE);
+    vibe_led_ring(VE_1, lev, 0);
+  }
+  vg_text("DATA/A track · ENC1 level · ENC2 pan · ENTER mute · F1 solo", 16, 276, VG_SMALL, MUTED, VG_LEFT);
+  vf_begin();
+  vf_encoder(VE_DATA, 66, 84 + mix_cursor * 30, 372, 22);
+  vf_encoder(VE_1, 70, 84 + mix_cursor * 30, 190, 16);
+  vf_end(ICE);
+  pad_lights();
+}
+static void draw_global_page(void)
+{
+  char buf[16];
+  vg_clear(0x0B0A10);
+  page_header("GLOBAL");
+  bar_row(84, "MASTER", vibe_param_get(P_MASTER), VE_A);
+  bar_row(118, "HISS", vibe_param_get(P_HISS), VE_1);
+  bar_row(152, "AUX IN", vibe_param_get(P_AUXIN), VE_2);
+  vg_text("TEMPO", 16, 190, VG_MED, MUTED, VG_LEFT);
+  int bpm = (int)(vibe_param_get(P_BPM) + 0.5f);
+  vg_text(vg_itoa(bpm, buf), 150, 184, VG_BIG, ICE, VG_LEFT);
+  vibe_led_ring(VE_DATA, (bpm - 40) / 200.0f, 0);
+  int mode = (int)(vibe_param_get(P_MOTMODE) + 0.5f);
+  if (mode < 0) mode = 0; if (mode > 2) mode = 2;
+  vg_text("MOTOR MODE", 16, 230, VG_MED, MUTED, VG_LEFT);
+  vg_text(MOTOR_MODES[mode], 150, 230, VG_MED, ICE, VG_LEFT);
+  vg_text("F1 clear pattern · F2 default groove · DATA tempo · ENC B motor mode", 16, 272, VG_SMALL, MUTED, VG_LEFT);
+  vf_begin();
+  vf_encoder(VE_A, 150, 84, 240, 20);
+  vf_encoder(VE_1, 150, 118, 240, 20);
+  vf_encoder(VE_2, 150, 152, 240, 20);
+  vf_encoder(VE_DATA, 150, 184, 160, 40);
+  vf_end(ICE);
+  pad_lights();
+}
+static void draw_pattern_page(void)
+{
+  vg_clear(0x0B0A10);
+  page_header("PATTERN");
+  for (int i = 0; i < 4; i++) {
+    int y = 88 + i * 36;
+    char lb[16];
+    lb[0] = 'S'; lb[1] = 'L'; lb[2] = 'O'; lb[3] = 'T'; lb[4] = ' ';
+    lb[5] = (char)('A' + i); lb[6] = 0;
+    vg_text(lb, 16, y + 4, VG_MED, i == pat_cursor ? ICE : MUTED, VG_LEFT);
+    vg_text(slot_has[i] ? "saved" : "empty", 110, y + 4, VG_MED, slot_has[i] ? INK : MUTED, VG_LEFT);
+    if (i == pat_cursor) vg_frame(12, y - 3, 240, 30, 2, ICE);
+  }
+  vg_text("DATA choose · ENTER load slot · F1 SAVE current to slot · F2 clear pattern", 16, 248, VG_SMALL, MUTED, VG_LEFT);
+  vf_begin();
+  vf_encoder(VE_DATA, 12, 88 + pat_cursor * 36, 240, 30);
+  vf_key(VB_ENTER, 12, 88 + pat_cursor * 36, 240, 30);
+  vf_end(ICE);
+  pad_lights();
+}
 static void draw_seq_page(void)
 {
   char buf[16];
@@ -776,6 +1097,7 @@ static void draw_seq_page(void)
   int bpm = (int)(vibe_param_get(P_BPM) + 0.5f);
   vg_text(vg_itoa(bpm, buf), 464, 10, VG_BIG, ICE, VG_RIGHT);
   vg_text(seq_playing_disp ? "PLAY" : "STOP", 348, 16, VG_MED, seq_playing_disp ? ICE : MUTED, VG_LEFT);
+  draw_tabs();
   int disp = seq_step_disp;
   if (disp >= 0) vg_rect(SEQ_GX0 + disp * SEQ_GCW - 2, SEQ_GY0 - 4, SEQ_GCW - 2, 6 * SEQ_GPITCH + 2, 0x161228);
   for (int t = 0; t < 6; t++) {
@@ -822,6 +1144,7 @@ static void draw_seq_page(void)
     vg_text(pat_scratch.drum[cursor_step] & (1u << sel_lane) ? "ON" : "off", 300, fy, VG_MED, ICE, VG_LEFT);
   }
   vg_text("DATA step · ENTER toggle · ENC1 note · ENC2 vel · ENC4 inst · A track", 16, fy + 24, VG_SMALL, MUTED, VG_LEFT);
+  pad_lights();
   vf_begin();
   {
     int cx = SEQ_GX0 + cursor_step * SEQ_GCW, cy = SEQ_GY0 + sel_trk * SEQ_GPITCH;
@@ -837,39 +1160,58 @@ void vibe_on_draw(uint16_t *fb)
   pat_try_publish();                                 /* control flow: offer the latest edits to the audio */
   if (save_due && vibe_frames() >= save_due) { pat_save(); save_due = 0; }
   if (help) { vg_controls("VIBE FMTRON", HELP, sizeof HELP / sizeof HELP[0] / 2); return; }
-  if (page) { draw_seq_page(); return; }
+  if (page != last_page) {
+    last_page = page;
+    vibe_label(VB_F1, page == PG_MIX ? "SOLO" : page == PG_GLOBAL ? "CLEAR" : page == PG_PATTERN ? "SAVE" : "FILTER");
+    vibe_label(VB_F2, page == PG_GLOBAL ? "DEFAULT" : page == PG_PATTERN ? "CLEAR" : "SAT");
+    vibe_label(VB_F3, "NOISE"); vibe_label(VB_F4, "MOTOR");
+    vibe_label(VB_F5, page == PG_SOUND ? "SELECT" : "INST");
+    vibe_label(VB_F6, "MODE");
+    if (page == PG_SOUND) sound_cursor = inst_of_track(sel_trk < 5 ? sel_trk : 0);
+    if (page == PG_MIX) mix_cursor = sel_trk;
+    if (page == PG_PATTERN) for (int i = 0; i < 4; i++) slot_has[i] = vibe_store_size(SLOT_NAMES[i]) >= 0;
+  }
+  switch (page) {
+  case PG_SEQ: draw_seq_page(); return;
+  case PG_SOUND: draw_sound_page(); return;
+  case PG_MIX: draw_mix_page(); return;
+  case PG_GLOBAL: draw_global_page(); return;
+  case PG_PATTERN: draw_pattern_page(); return;
+  default: break;
+  }
   vg_clear(0x0B0A10);
   vg_text("VIBE FMTRON", 16, 10, VG_BIG, LAV, VG_LEFT);
   char buf[24];
   int bpm = (int)(vibe_param_get(P_BPM) + 0.5f);
   vg_text(vg_itoa(bpm, buf), 464, 10, VG_BIG, ICE, VG_RIGHT);
-  vg_text("TAPE · BROKEN MACHINE", 16, 44, VG_SMALL, MUTED, VG_LEFT);
+  draw_tabs();
   vg_text(seq_playing_disp ? "PLAY" : "STOP", 348, 16, VG_MED, seq_playing_disp ? ICE : MUTED, VG_LEFT);
-  vg_text(sel_trk < 5 ? VB_INSTS[inst_of_track(sel_trk)].name : "DRUMS", 240, 58, VG_MED, ICE, VG_CENTER);
+  vg_text(sel_trk < 5 ? VB_INSTS[inst_of_track(sel_trk)].name : "DRUMS", 240, 70, VG_MED, ICE, VG_CENTER);
 
-  bar_row(84, "FILTER", vibe_param_get(P_BFILT), VE_1);
-  bar_row(118, "SAT", vibe_param_get(P_BSAT), VE_2);
-  bar_row(152, "NOISE", vibe_param_get(P_BNOISE), VE_3);
-  bar_row(186, "MOTOR", vibe_param_get(P_BMOTOR), VE_4);
+  bar_row(100, "FILTER", vibe_param_get(P_BFILT), VE_1);
+  bar_row(128, "SAT", vibe_param_get(P_BSAT), VE_2);
+  bar_row(156, "NOISE", vibe_param_get(P_BNOISE), VE_3);
+  bar_row(184, "MOTOR", vibe_param_get(P_BMOTOR), VE_4);
 
   int mode = (int)(vibe_param_get(P_MOTMODE) + 0.5f);
   if (mode < 0) mode = 0; if (mode > 2) mode = 2;
-  vg_text("MOTOR MODE", 16, 222, VG_MED, MUTED, VG_LEFT);
-  vg_text(MOTOR_MODES[mode], 150, 222, VG_MED, ICE, VG_LEFT);
+  vg_text("MOTOR MODE", 16, 212, VG_MED, MUTED, VG_LEFT);
+  vg_text(MOTOR_MODES[mode], 150, 212, VG_MED, ICE, VG_LEFT);
   vg_text(mode == 0 ? "random speed drawn at the key, held through the attack"
           : mode == 1 ? "steady attack, then the motor wanders"
                       : "the motor wanders all the time",
-          16, 244, VG_SMALL, MUTED, VG_LEFT);
+          16, 234, VG_SMALL, MUTED, VG_LEFT);
   if (last_note >= 0) {
-    vg_text("NOTE", 392, 222, VG_MED, MUTED, VG_LEFT);
-    vg_text(vg_itoa(last_note, buf), 448, 222, VG_MED, INK, VG_LEFT);
+    vg_text("NOTE", 392, 212, VG_MED, MUTED, VG_LEFT);
+    vg_text(vg_itoa(last_note, buf), 448, 212, VG_MED, INK, VG_LEFT);
   }
-  vg_text("Keys play · PLAY = groovebox · K6 = SEQ · encoders = Broken Machine · HOME = controls", 16, 272, VG_SMALL, MUTED, VG_LEFT);
+  vg_text("Keys play · PLAY groove · K6 SEQ · HOME controls", 16, 272, VG_SMALL, MUTED, VG_LEFT);
 
+  pad_lights();
   vf_begin();                                  /* FOCUS: the four Broken bars stand for encoders 1-4 */
-  vf_encoder(VE_1, 150, 84, 240, 20);
-  vf_encoder(VE_2, 150, 118, 240, 20);
-  vf_encoder(VE_3, 150, 152, 240, 20);
-  vf_encoder(VE_4, 150, 186, 240, 20);
+  vf_encoder(VE_1, 150, 100, 240, 20);
+  vf_encoder(VE_2, 150, 128, 240, 20);
+  vf_encoder(VE_3, 150, 156, 240, 20);
+  vf_encoder(VE_4, 150, 184, 240, 20);
   vf_end(ICE);
 }
