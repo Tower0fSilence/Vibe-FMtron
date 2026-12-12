@@ -54,9 +54,15 @@ VIBE FM the limits lift:
       generated bank compiled into the `.wasm` (3.6 MB, under the 4 MB limit).
       Voices play the nearest recorded root; F5 cycles the 24 instruments.
       Pitch verified by rendered-audio spectrum checks.
-- [ ] **M2 sequencer** — 5 tape tracks + drums + audio-in tape track,
-      per-track ½/1/2 speed, internal tempo + DAW/MIDI-clock sync, MIDI out,
-      patterns in `vibe_store_*`, pads as drum lanes.
+- [x] **M2 sequencer** — 5 tape tracks + Cassette drums (16 steps each) plus
+      the audio-in tape track; per-track instrument (24) and ½/1/2 tape speed;
+      internal transport that follows the DAW/MIDI-clock song position when a
+      host plays; sample-exact MIDI out per track (drums on ch. 10); SDK-11
+      mixer parameters (`mix_<n>_level/pan/mute/solo`, `mix_select`); patterns
+      saved via `vibe_store_*` (double-buffered publish to the audio flow);
+      SEQ page edited with keys, pads, touch and encoders. Verified:
+      vibe-check PASSED (storage + MIDI exercised), default groove renders
+      and plays in wasmtest.
 - [ ] **M3 pages** — SOUND (24 instruments) · SEQ (step grid) · BROKEN ·
       MIXER (SDK 11 track parameters) · GLOBAL, touch on tabs/rows/steps.
 - [ ] **M4** — icon, full `vibe-check`, emulator + plugin play test, release
