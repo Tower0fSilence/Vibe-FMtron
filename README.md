@@ -48,9 +48,12 @@ VIBE FM the limits lift:
 - [x] **M0 skeleton** — builds and passes `vibe-check`; playable tape voices
       (demo tone), the Broken Machine with Chua motor (KEY/AFTER/FREE), DAW
       parameters, encoders, FOCUS, HOME controls overview.
-- [ ] **M1 sample bank** — `tools/gen_samples.py` packs multisampled,
-      loop-crossfaded DecenTron instruments (+ Cassette drums, tape hiss loop)
-      into a generated ADPCM bank compiled into the `.wasm`.
+- [x] **M1 sample bank** — `tools/gen_samples.py` packs all 24 DecenTron
+      instruments (7 recorded roots each, every 6 semitones, IMA ADPCM at
+      16 kHz with crossfaded loops) + Cassette drums + tape hiss loop into a
+      generated bank compiled into the `.wasm` (3.6 MB, under the 4 MB limit).
+      Voices play the nearest recorded root; F5 cycles the 24 instruments.
+      Pitch verified by rendered-audio spectrum checks.
 - [ ] **M2 sequencer** — 5 tape tracks + drums + audio-in tape track,
       per-track ½/1/2 speed, internal tempo + DAW/MIDI-clock sync, MIDI out,
       patterns in `vibe_store_*`, pads as drum lanes.
