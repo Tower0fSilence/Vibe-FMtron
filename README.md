@@ -26,6 +26,11 @@ VIBE FM the limits lift:
 - **Per-track tape speed**: each tape track runs at ½×, 1× or 2× tape speed
   (plus the continuous ±10 % varispeed), like separate machines running at
   different speeds.
+- **The full Sloop workflow** (see [`PORT.md`](PORT.md)): PLAY/TRACKS, SOUND,
+  ENV, LFO, ARP, FX and SEQ layers; sections A–D with bar-accurate switching;
+  a song arrangement with SONG REC; 64-step patterns with per-track lengths
+  (16/32/48/64); per-step **parameter locks** (tune/level/filter), **micro
+  nudges**, and **fill conditions**; punch-in FX throws.
 - **Broken Machine** — a damaged-tape section with four parameters:
   - *Filter* — the old damaged tape strip: low-pass muffling with random
     dropouts where the strip is hurt,
@@ -74,6 +79,9 @@ VIBE FM the limits lift:
       checks), emulator load test, release tag `v0.3.0`. Submission fields and
       checklist: see [`SUBMIT.md`](SUBMIT.md) — submit on the hub by
       **18 Dec 2026, 23:59 CET**.
+- [x] **Sloop workflow port** (`sloop-port` branch, merged): PLAY/SOUND/ENV/
+      LFO/ARP/FX/SEQ layers, sections + song + SONG REC, locks/micro/fills,
+      punch FX — see [`PORT.md`](PORT.md). Released as **v0.5.0**.
 
 ## Samples and rights
 
