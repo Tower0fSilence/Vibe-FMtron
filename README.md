@@ -11,8 +11,8 @@ Free and open source (**GPL-3.0**), based on Felucca / SLOOP by Leo Kuroshita
 vendored under `sdk/`).
 
 <p align="center">
-<a href="cheat.html"><b>Cheat sheet</b></a> ·
-<a href="https://play.thefirmwarehub.com/"><b>Emulator / Playground</b></a> (drop <code>vibe-fmtron.wasm</code> on it) ·
+<a href="https://tower0fsilence.github.io/Vibe-FMtron/cheat.html"><b>Cheat sheet</b></a> ·
+<a href="https://tower0fsilence.github.io/Vibe-FMtron/emulator.html"><b>Emulator</b></a> ·
 <a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.5.1"><b>Download v0.5.1</b></a>
 </p>
 
