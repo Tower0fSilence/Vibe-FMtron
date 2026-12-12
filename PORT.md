@@ -63,9 +63,14 @@ This branch (`sloop-port`) rebuilds the workflow faithfully on top of the M1 sam
    dead simplified-build pages removed. Verified: vibe-check PASSED;
    wasmtest screenshots (64-grid, LEN tap, arrangement edit, section switch);
    caught+fixed a parse bug that wiped defaults when no file existed.
-3. **P3 — Sloop step features**: parameter locks per step, micro-timing nudges,
-   fill conditions, SONG REC (record section switches while playing into the arrangement),
-   punch-in FX throws, drum lane editing depth.
+3. **P3 — Sloop step features** ✅: parameter locks per step (tune/level/filter,
+   format **v3** with v1/v2 migration), micro-timing nudges ±1 step/8 (pending-trigger
+   queue with lookahead for early notes, drums included), fill conditions
+   (always / fill-bar only / not-in-fill, 4-bar cycle + armed FILL), **SONG REC**
+   (REC button/tap records section switches into the arrangement, run-length merged),
+   punch-in FX throws (hold REVERB/DELAY/BROKEN buttons on FX, or DATA push for BROKEN).
+   Verified: vibe-check PASSED; wasmtest screenshots (lock edit TUNE/MICRO,
+   arrangement append `05. B x1` after REC + section switch).
 4. **P4 — polish + submission**: stage song/step views, Editor cards order, icon work,
    emulator + plugin play-through, release from this branch, hub submission
    (supersedes the M4 `main` entry if it qualifies better).
