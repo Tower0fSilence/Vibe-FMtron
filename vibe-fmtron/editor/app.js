@@ -15,8 +15,8 @@
   const bindings = [];
   function bind(elId, getParam) {
     const el = $(elId);
-    const b = { el, getParam, p: getParam() };
-    el.addEventListener('input', () => vibe.set(b.p.i, plain(b.p, el.value / 1000)));
+    const b = { el, getParam, p: getParam() || { i: -1, min: 0, max: 1 } };
+    el.addEventListener('input', () => { if (b.p && b.p.i >= 0) vibe.set(b.p.i, plain(b.p, el.value / 1000)); });
     bindings.push(b);
     return b;
   }
@@ -25,7 +25,7 @@
     fixed[id] = bind(id, () => P(id));
   const bpmB = bind('bpm', () => P('bpm')), masterB = bind('master', () => P('master'));
   const envB = ['envA', 'envD', 'envS', 'envR'].map((el, i) =>
-    bind(el, () => P(['env_a_t', 'env_d_t', 'env_s_t', 'env_r_t'][i] + (tapeSel() + 1))));
+    bind(el, () => P('t' + (tapeSel() + 1) + '_' + ['a', 'd', 's', 'r'][i])));
   const revB = bind('revSend', () => P('rev_t' + (sel + 1)));
   const dlyB = bind('dlySend', () => P('dly_t' + (sel + 1)));
 
@@ -46,7 +46,7 @@
 
   // ---- instrument + motor-mode selects ----
   const instSel = $('instSel'), motorSel = $('motorMode');
-  const instP = () => P('inst_t' + (tapeSel() + 1));
+  const instP = () => P(tapeSel() === 0 ? 'instrument' : 'inst_t' + (tapeSel() + 1));
   for (const c of (instP().choices || [])) { const o = document.createElement('option'); o.textContent = c; instSel.appendChild(o); }
   instSel.addEventListener('change', () => vibe.set(instP().i, instSel.selectedIndex));
   for (const c of (P('motor_mode').choices || [])) { const o = document.createElement('option'); o.textContent = c; motorSel.appendChild(o); }
@@ -106,7 +106,8 @@
     instSel.selectedIndex = Math.round(v[instP().i]);
     motorSel.selectedIndex = Math.round(v[P('motor_mode').i]);
     for (const b of bindings) {
-      if (document.activeElement !== b.el) b.el.value = Math.round(norm(b.p, v[b.p.i]) * 1000);
+      if (b.p && b.p.i >= 0 && v[b.p.i] !== undefined && document.activeElement !== b.el)
+        b.el.value = Math.round(norm(b.p, v[b.p.i]) * 1000);
     }
     $('bpmv').textContent = Math.round(v[bpmB.p.i]);
   });

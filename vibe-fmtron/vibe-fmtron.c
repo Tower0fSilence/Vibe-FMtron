@@ -255,7 +255,7 @@ static void build_params(void)
 }
 static volatile uint32_t param_req = 1;             /* control flow counts up; audio compares */
 static float mir_brk[4], mir_glob[3], mir_mix;       /* FOCUS/click mirrors: vf_value edits these, VF_CHANGED writes the parameter */
-static float mir_env[4], mir_lfo[2], mir_arp, mir_snd[2], mir_fx2[2];
+static float mir_env[4], mir_lfo[2], mir_arp, mir_snd[2], mir_fx2[2], mir_dial[4];
 
 /* ---- voices (audio flow only) -------------------------------------------------------------------- */
 #define VOICES 16
@@ -1045,6 +1045,16 @@ void vibe_on_event(const vibe_event *e)
       else if (fid == 54) vibe_param_set(P_DLYMIX, mir_fx2[1]);
       else if (fid == 55) vibe_param_set(P_HISS, mir_glob[1]);
       else if (fid == 56) vibe_param_set(P_AUXIN, mir_glob[2]);
+      else if (fid >= 61 && fid <= 64) {                       /* PLAY dials */
+        if (fid == 61) vibe_param_set(PMIXL(sel_trk), mir_dial[0]);
+        else if (fid == 62) vibe_param_set(PMIXP(sel_trk), mir_dial[1]);
+        else if (fid == 63) vibe_param_set(P_BFILT, mir_dial[2]);
+        else vibe_param_set(P_MASTER, mir_dial[3]);
+      }
+      param_req++;
+    } else if (r == VF_PRESS && fid >= 70 && fid < 76) {     /* PLAY track pills */
+      sel_trk = fid - 70;
+      vibe_param_set(P_MIXSEL, (float)(sel_trk + 1));
       param_req++;
     }
     return;
@@ -1328,7 +1338,7 @@ void vibe_on_event(const vibe_event *e)
           }
         }
       } else if (page == PG_PLAY) {                            /* track rows, sections, song */
-        if (y >= 246 && y < 274) {
+        if (y >= 244 && y < 272) {
           if (x >= 386 && x < 464) {                           /* SONG toggle */
             float cur = vibe_param_get(P_SONG);
             vibe_param_set(P_SONG, cur > 0.5f ? 0.0f : 1.0f);
@@ -1341,20 +1351,23 @@ void vibe_on_event(const vibe_event *e)
           }
         } else if (y >= 70 && y < 96 && sel_trk < 5) {
           cycle_inst(sel_trk, x < 150 ? -1 : 1);               /* the instrument strip: ◀ ▶ */
-        } else if (y >= 100 && y < 100 + 6 * 24) {
-          int t = (y - 100) / 24;
-          if (x >= 365 && x < 391) {                           /* M badge */
-            float cur = vibe_param_get(PMIXM(t));
-            vibe_param_set(PMIXM(t), cur > 0.5f ? 0.0f : 1.0f);
-            param_req++;
-          } else if (x >= 397 && x < 423) {                    /* S badge */
-            float cur = vibe_param_get(PMIXS(t));
-            vibe_param_set(PMIXS(t), cur > 0.5f ? 0.0f : 1.0f);
-            param_req++;
-          } else {
-            sel_trk = t;
-            vibe_param_set(P_MIXSEL, (float)(t + 1));
-            param_req++;
+        } else if (y >= 206 && y < 232 && x >= 12) {           /* track pills: tap name, right edge M/S */
+          int t = (x - 12) / 76;
+          if (t >= 0 && t < 6) {
+            int lx = x - (12 + t * 76);
+            if (lx >= 64) {
+              float cur = vibe_param_get(PMIXS(t));
+              vibe_param_set(PMIXS(t), cur > 0.5f ? 0.0f : 1.0f);
+              param_req++;
+            } else if (lx >= 54) {
+              float cur = vibe_param_get(PMIXM(t));
+              vibe_param_set(PMIXM(t), cur > 0.5f ? 0.0f : 1.0f);
+              param_req++;
+            } else {
+              sel_trk = t;
+              vibe_param_set(P_MIXSEL, (float)(t + 1));
+              param_req++;
+            }
           }
         }
       } else if (page == PG_SOUND) {
@@ -1981,72 +1994,88 @@ static void draw_hw_map(void)                 /* HOME: the Vibe hardware with th
   }
   vg_text("KEYS play · OCT -/+ shift", 280, 296, VG_SMALL, MUTED, VG_CENTER);
 }
-static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer: rows, sections, song */
+static void knob_dial(float cx, float cy, float r, float v, const char *label, const char *val)
 {
+  vg_circle(cx, cy, r, 0x24314A);
+  vg_circle(cx, cy, r * 0.35f, 0x141126);
+  for (int i = 0; i <= 10; i++) {                 /* ticks: clockwise from up-left (-135°) to up-right (+135°) */
+    float a = -0.375f + (float)i * 0.075f;
+    float c = vd_sin(a), s = vd_sin(a + 0.25f);
+    vg_line(cx + c * (r + 2), cy - s * (r + 2), cx + c * (r + 6), cy - s * (r + 6), 2,
+            (float)i / 10.0f <= v ? ICE : MUTED);
+  }
+  float a = -0.375f + v * 0.75f;
+  vg_line(cx, cy, cx + vd_sin(a) * (r - 3), cy - vd_sin(a + 0.25f) * (r - 3), 3, INK);
+  vg_text(label, cx, cy + r + 5, VG_SMALL, MUTED, VG_CENTER);
+  vg_text(val, cx, cy + r + 20, VG_MED, INK, VG_CENTER);
+}
+static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer, OberVave-style dials + pills */
+{
+  char buf[16];
   vg_clear(0x0B0A10);
   page_header("PLAY");
-  {                                             /* the selected track's instrument strip: tap ◀ ▶ to change the sound you play */
+  {                                             /* the selected track's instrument strip: tap < > to change the sound you play */
     int t = sel_trk < 5 ? sel_trk : 0;
-    vg_round(12, 70, 456, 26, 8, 0x161228);
+    vg_round(12, 70, 456, 26, 8, 0x141126);
     vg_text("<", 30, 75, VG_BOLD, ICE, VG_CENTER);
     vg_text(sel_trk < 5 ? VB_INSTS[inst_of_track(t)].name : "CASSETTE DRUMS", 230, 73, VG_BIG, ICE, VG_CENTER);
     vg_text(">", 450, 75, VG_BOLD, ICE, VG_CENTER);
     if (sel_trk < 5)
       vg_text(SPEED_MODES[(int)(vibe_param_get(PSPD(t)) + 0.5f)], 428, 78, VG_SMALL, MUTED, VG_RIGHT);
   }
-  for (int t = 0; t < 6; t++) {
-    int y = 100 + t * 24, sel = t == sel_trk;
-    if (sel) vg_round(12, y - 2, 428, 26, 6, 0x1B1830);
-    vg_round(16, y, 44, 22, 5, sel ? LAV : CELL);
-    {                                             /* the tape reel (spins while the transport runs) */
-      float ang = (seq_playing_disp ? (float)(vibe_frames() % 6283u) * 0.001f : 0.0f) + (float)t * 0.7f;
-      vg_circle(76, y + 11, 10, CELL);
-      for (int kk = 0; kk < 3; kk++) {
-        float a = ang + (float)kk * 0.3333f;
-        vg_line(76 + vd_sin(a + 0.25f) * 3, y + 11 + vd_sin(a) * 3,
-                76 + vd_sin(a + 0.25f) * 9, y + 11 + vd_sin(a) * 9, 2, sel ? ICE : MUTED);
-      }
+  {                                             /* the four sound dials of the selected track */
+    float lev = vibe_param_get(PMIXL(sel_trk)), pan = vibe_param_get(PMIXP(sel_trk));
+    float filt = vibe_param_get(P_BFILT), mast = vibe_param_get(P_MASTER);
+    mir_dial[0] = lev; mir_dial[1] = pan; mir_dial[2] = filt; mir_dial[3] = mast;
+    char vb[12];
+    knob_dial(70, 142, 24, vd_clamp(lev, 0.0f, 1.0f), "LEVEL", vg_ftoa(lev * 100.0f, 0, vb));
+    {
+      char pb[8];
+      if (pan < -0.05f) { pb[0] = 'L'; vg_itoa((int)(-pan * 100.0f + 0.5f), pb + 1); }
+      else if (pan > 0.05f) { pb[0] = 'R'; vg_itoa((int)(pan * 100.0f + 0.5f), pb + 1); }
+      else { pb[0] = 'C'; pb[1] = 0; }
+      knob_dial(170, 142, 24, (pan + 1.0f) * 0.5f, "PAN", pb);
     }
+    knob_dial(270, 142, 24, vd_clamp(filt, 0.0f, 1.0f), "FILTER", vg_ftoa(filt * 100.0f, 0, vb));
+    knob_dial(370, 142, 24, vd_clamp(mast, 0.0f, 1.0f), "MASTER", vg_ftoa(mast * 100.0f, 0, vb));
+  }
+  for (int t = 0; t < 6; t++) {                 /* track pills: tap = select, right edge = M / S */
+    int x = 12 + t * 76, sel = t == sel_trk;
+    vg_round(x, 206, 72, 26, 6, sel ? LAV : CELL);
+    float lev = vibe_param_get(PMIXL(t));
+    vg_rect(x + 8, 226, (int)(56.0f * vd_clamp(lev, 0.0f, 1.0f)), 3, sel ? 0x000000u : LAV);
     if (t < 5) {
       char lb[3] = { 'T', (char)('1' + t), 0 };
-      vg_text(lb, 38, y + 5, VG_BOLD, sel ? 0x000000u : MUTED, VG_CENTER);
-      vg_text(VB_INSTS[inst_of_track(t)].name, 94, y + 4, VG_MED, sel ? INK : MUTED, VG_LEFT);
-    } else {
-      vg_text("DRMS", 38, y + 5, VG_BOLD, sel ? 0x000000u : MUTED, VG_CENTER);
-      vg_text("CASSETTE", 94, y + 4, VG_MED, sel ? INK : MUTED, VG_LEFT);
-    }
-    float lev = vibe_param_get(PMIXL(t));
-    vg_round(240, y + 6, 110, 10, 5, CELL);
-    vg_round(240, y + 6, (int)(110.0f * vd_clamp(lev, 0.0f, 1.0f)), 10, 5, LAV);
-    int mute = vibe_param_get(PMIXM(t)) > 0.5f, solo = vibe_param_get(PMIXS(t)) > 0.5f;
-    vg_round(365, y, 26, 22, 4, mute ? ICE : CELL);
-    vg_text("M", 378, y + 5, VG_BOLD, mute ? 0x000000u : MUTED, VG_CENTER);
-    vg_round(397, y, 26, 22, 4, solo ? LAV : CELL);
-    vg_text("S", 410, y + 5, VG_BOLD, solo ? 0x000000u : MUTED, VG_CENTER);
-    if (sel) vg_frame(12, y - 2, 428, 26, 2, ICE);
+      vg_text(lb, x + 12, 212, VG_BOLD, sel ? 0x000000u : MUTED, VG_LEFT);
+    } else
+      vg_text("DRMS", x + 12, 212, VG_BOLD, sel ? 0x000000u : MUTED, VG_LEFT);
+    vg_text("M", x + 52, 212, VG_SMALL, vibe_param_get(PMIXM(t)) > 0.5f ? ICE : (sel ? 0x000000u : MUTED), VG_CENTER);
+    vg_text("S", x + 63, 212, VG_SMALL, vibe_param_get(PMIXS(t)) > 0.5f ? ICE : (sel ? 0x000000u : MUTED), VG_CENTER);
   }
   for (int i = 0; i < 4; i++) {               /* sections A-D (tap = switch at the bar) */
-    int x = 16 + i * 76;
+    int x = 12 + i * 76;
     int playing = i == sec_playing_disp;
-    vg_round(x, 246, 68, 28, 6, playing ? ICE : CELL);
+    vg_round(x, 244, 68, 28, 6, playing ? ICE : CELL);
     char lb[2] = { (char)('A' + i), 0 };
-    vg_text(lb, x + 34, 251, VG_BOLD, playing ? 0x000000u : MUTED, VG_CENTER);
+    vg_text(lb, x + 34, 249, VG_BOLD, playing ? 0x000000u : MUTED, VG_CENTER);
     for (int s = 0; s < 8; s++)                   /* a tiny preview of the section's first steps */
-      if (secs[i].t[0][s].on) vg_rect(x + 8 + s * 6, 267, 4, 4, playing ? 0x000000u : LAV);
-    if (i == sec_edit && !playing) vg_frame(x - 2, 244, 72, 32, 2, LAV);
+      if (secs[i].t[0][s].on) vg_rect(x + 8 + s * 6, 265, 4, 4, playing ? 0x000000u : LAV);
+    if (i == sec_edit && !playing) vg_frame(x - 2, 242, 72, 32, 2, LAV);
   }
   {
     int on = vibe_param_get(P_SONG) > 0.5f;
-    vg_round(320, 246, 58, 28, 6, fill_active_disp ? ICE : CELL);
-    vg_text("FILL", 349, 253, VG_BOLD, fill_active_disp ? 0x000000u : MUTED, VG_CENTER);
-    vg_round(386, 246, 78, 28, 6, on ? LAV : CELL);
-    vg_text(on ? "SONG ON" : "SONG", 425, 253, VG_BOLD, on ? 0x000000u : MUTED, VG_CENTER);
+    vg_round(320, 244, 58, 28, 6, fill_active_disp ? ICE : CELL);
+    vg_text("FILL", 349, 251, VG_BOLD, fill_active_disp ? 0x000000u : MUTED, VG_CENTER);
+    vg_round(386, 244, 78, 28, 6, on ? LAV : CELL);
+    vg_text(on ? "SONG ON" : "SONG", 425, 251, VG_BOLD, on ? 0x000000u : MUTED, VG_CENTER);
   }
-  mir_mix = vibe_param_get(PMIXL(sel_trk));
   pad_lights();
   vf_begin();
-  vf_value(21, 240, 100 + sel_trk * 24 + 4, 110, 16, &mir_mix, 0.0f, 1.0f, 0.01f);
-  vf_encoder(VE_DATA, 12, 100 + sel_trk * 24, 420, 24);
+  vf_value(61, 42, 114, 56, 56, &mir_dial[0], 0.0f, 1.0f, 0.01f);
+  vf_value(62, 142, 114, 56, 56, &mir_dial[1], -1.0f, 1.0f, 0.02f);
+  vf_value(63, 242, 114, 56, 56, &mir_dial[2], 0.0f, 1.0f, 0.01f);
+  vf_value(64, 342, 114, 56, 56, &mir_dial[3], 0.0f, 1.0f, 0.01f);
+  for (int t = 0; t < 6; t++) vf_button(70 + t, 12 + t * 76, 206, 72, 26);
   vf_end(ICE);
 }
 static void draw_env_page(void)
