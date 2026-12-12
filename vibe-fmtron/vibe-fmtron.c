@@ -775,7 +775,9 @@ void vibe_on_event(const vibe_event *e)
           if (row < 5) toggle_tape(row, col);
         }
       } else if (page == PG_BROKEN) {                          /* tap targets on the start page */
-        if (x >= 16 && x < 74 && y >= 68 && y < 98) {          /* the track chip cycles the track */
+        if (x >= 16 && x < 464 && y >= 246 && y < 282) {       /* the big PLAY/STOP button */
+          transport_set(!seq_on_ctl);
+        } else if (x >= 16 && x < 74 && y >= 68 && y < 98) {   /* the track chip cycles the track */
           sel_trk = (sel_trk + 1) % 6;
           vibe_param_set(P_MIXSEL, (float)(sel_trk + 1));
           param_req++;
@@ -1066,13 +1068,18 @@ static void pad_lights(void)                  /* the 16 pads mirror the drums at
 }
 static const char *const SEQ_LANES[16] = { "KICK", "KICK2", "SNARE", "FLAM", "HAT", "OPEN HAT", "SNR LONG", "RIM",
                                           "SNR SHT", "TOM 1", "TOM 2", "CRASH", "RIDE", "RIDE EDGE", "SPLASH", "CRASH 2" };
+static void draw_transport_button(void)       /* the PLAY/STOP button (tap rect 340..404, 8..38) */
+{
+  int pl = seq_playing_disp;
+  vg_round(340, 8, 64, 30, 6, pl ? ICE : LAV);
+  vg_text(pl ? "STOP" : "PLAY", 372, 15, VG_BOLD, 0x000000u, VG_CENTER);
+}
 static void page_header(const char *title)
 {
   char buf[16];
   vg_text(title, 16, 10, VG_BIG, LAV, VG_LEFT);
   vg_text(vg_itoa((int)(vibe_param_get(P_BPM) + 0.5f), buf), 464, 10, VG_BIG, ICE, VG_RIGHT);
-  vg_text(seq_playing_disp ? "PLAY" : "STOP", 348, 16, VG_MED, seq_playing_disp ? ICE : MUTED, VG_LEFT);
-  vg_rect(348, 34, 52, 2, seq_playing_disp ? ICE : CELL);   /* tappable transport */
+  draw_transport_button();
   draw_tabs();
 }
 static void draw_sound_page(void)
@@ -1189,8 +1196,7 @@ static void draw_seq_page(void)
   vg_text("SEQ", 16, 10, VG_BIG, LAV, VG_LEFT);
   int bpm = (int)(vibe_param_get(P_BPM) + 0.5f);
   vg_text(vg_itoa(bpm, buf), 464, 10, VG_BIG, ICE, VG_RIGHT);
-  vg_text(seq_playing_disp ? "PLAY" : "STOP", 348, 16, VG_MED, seq_playing_disp ? ICE : MUTED, VG_LEFT);
-  vg_rect(348, 34, 52, 2, seq_playing_disp ? ICE : CELL);
+  draw_transport_button();
   draw_tabs();
   int disp = seq_step_disp;
   if (disp >= 0) vg_rect(SEQ_GX0 + disp * SEQ_GCW - 2, SEQ_GY0 - 4, SEQ_GCW - 2, 6 * SEQ_GPITCH + 2, 0x161228);
@@ -1279,8 +1285,7 @@ void vibe_on_draw(uint16_t *fb)
   int bpm = (int)(vibe_param_get(P_BPM) + 0.5f);
   vg_text(vg_itoa(bpm, buf), 464, 10, VG_BIG, ICE, VG_RIGHT);
   draw_tabs();
-  vg_text(seq_playing_disp ? "PLAY" : "STOP", 348, 16, VG_MED, seq_playing_disp ? ICE : MUTED, VG_LEFT);
-  vg_rect(348, 34, 52, 2, seq_playing_disp ? ICE : CELL);
+  draw_transport_button();
   /* instrument / track block: the selected track and its instrument, speed and varispeed */
   {
     int t = sel_trk < 5 ? sel_trk : 0;
@@ -1328,6 +1333,9 @@ void vibe_on_draw(uint16_t *fb)
       vibe_led_ring(VE_1 + i, val, 0);
     }
   }
+  /* the big transport button (also tappable in the header button) */
+  vg_round(16, 248, 448, 34, 8, seq_playing_disp ? ICE : LAV);
+  vg_text(seq_playing_disp ? "STOP" : "PLAY GROOVEBOX", 240, 256, VG_BOLD, 0x000000u, VG_CENTER);
   pad_lights();
   vf_begin();
   for (int i = 0; i < 4; i++) {
