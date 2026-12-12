@@ -998,7 +998,7 @@ void vibe_on_init(float sample_rate)
 {
   SR = sample_rate;
   vibe_notes(VIBE_NOTES);
-  vibe_stage(stage_fb, 960, 540, 0x0B0A10, VIBE_STAGE_REPLACES);
+  vibe_stage(stage_fb, 960, 540, 0x0B0A10, 0);   /* NOT replaces: the emulator opens on the device hardware (like OberVave); the stage is opt-in via its Stage button */
   for (int i = 0; i < 24; i++) INST_CHOICES[i] = VB_INSTS[i].name;
   build_params();
   for (int t = 0; t < 5; t++) PARAMS_ALL[PINST(t)].choices = INST_CHOICES;
