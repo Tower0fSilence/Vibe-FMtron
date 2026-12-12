@@ -1,0 +1,13 @@
+# build outputs
+build/
+*.wasm
+*.zip
+
+# generated sample bank (tools/gen_samples.py builds it from your local DecenTron library;
+# DecenTron audio is not redistributed in this repo)
+vibe-fmtron/samples_data.h
+vibe-fmtron/samples_data.c
+
+# editor/OS noise
+.DS_Store
+Thumbs.db

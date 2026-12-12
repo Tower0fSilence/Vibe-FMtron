@@ -1,0 +1,96 @@
+# VIBE FMTRON
+
+**A Mellotron-style tape rompler groovebox for VIBE FM** — the native port of
+[FMtron](https://github.com/Tower0fSilence/FMtron) (M-VAVE FM-1) to the
+[VIBE FM SDK](https://github.com/Vibe-FM-SDK/vibe-fm-sdk), built for the
+[VIBE Box Challenge](https://thefirmwarehub.com/lab/) (submissions until
+**18 December 2026, 23:59 CET**).
+
+Free and open source (**GPL-3.0**), based on Felucca / SLOOP by Leo Kuroshita
+(@kurogedelic), Hügelton Instruments. Built with the VIBE FM SDK (Apache-2.0,
+vendored under `sdk/` — see `sdk/NOTICE`).
+
+## What it is
+
+FMtron turns the machine into a tape groovebox: Mellotron tape instruments and
+a fixed Cassette drum kit in a step sequencer. On the FM-1 it was squeezed into
+12 single-sample instruments and 3 melodic tracks by the 1 MiB flash. On
+VIBE FM the limits lift:
+
+- **All 24 DecenTron instruments**, truly **multisampled** from the library's
+  35 recorded notes per instrument (nearest recorded root per key, looped with
+  crossfades — no more single-sample pitch stretching everywhere).
+- **6 sequencer tracks**: 5 tape tracks + Cassette drums, plus an
+  **audio-in tape track** (line/mic/guitar IN 1 through the tape machine —
+  only possible on VIBE FM).
+- **Per-track tape speed**: each tape track runs at ½×, 1× or 2× tape speed
+  (plus the continuous ±10 % varispeed), like separate machines running at
+  different speeds.
+- **Broken Machine** — a damaged-tape section with four parameters:
+  - *Filter* — the old damaged tape strip: low-pass muffling with random
+    dropouts where the strip is hurt,
+  - *Saturation* — tape saturation drive,
+  - *Noise* — hiss bed and crackle pops that grow with the damage,
+  - *Motor* — random motor speed, a **Chua double-scroll chaotic wander**
+    (up to ±1.5 semitones). The randomise mode is selectable: **KEY** draws
+    the speed at the key press and holds it through the attack, **AFTER**
+    keeps the attack steady and lets the motor wander afterwards, **FREE**
+    wanders all the time.
+- Tape hiss (TEXTURE bed, melodic tracks only, never on the drums), reverb,
+  delay, drive, chorus, HP/LP filters — as in FMtron.
+- VIBE features used: the **480 × 320 colour screen**, the **16 RGB pads**
+  (drum lanes / step entry), **audio in**, **MIDI out**, the **DAW song
+  position** (sequencer follows the host tempo/loops), named parameters with
+  an Editor view, and touch (tabs, track letters, steps).
+
+## Status / roadmap
+
+- [x] **M0 skeleton** — builds and passes `vibe-check`; playable tape voices
+      (demo tone), the Broken Machine with Chua motor (KEY/AFTER/FREE), DAW
+      parameters, encoders, FOCUS, HOME controls overview.
+- [ ] **M1 sample bank** — `tools/gen_samples.py` packs multisampled,
+      loop-crossfaded DecenTron instruments (+ Cassette drums, tape hiss loop)
+      into a generated ADPCM bank compiled into the `.wasm`.
+- [ ] **M2 sequencer** — 5 tape tracks + drums + audio-in tape track,
+      per-track ½/1/2 speed, internal tempo + DAW/MIDI-clock sync, MIDI out,
+      patterns in `vibe_store_*`, pads as drum lanes.
+- [ ] **M3 pages** — SOUND (24 instruments) · SEQ (step grid) · BROKEN ·
+      MIXER (SDK 11 track parameters) · GLOBAL, touch on tabs/rows/steps.
+- [ ] **M4** — icon, full `vibe-check`, emulator + plugin play test, release
+      `.zip`, submit to the hub by 18 Dec 2026.
+
+## Samples and rights
+
+Tape samples are from the **DecenTron library** (user-owned) and Cassette
+drums likewise converted. As with FMtron on the FM-1, the generated sample
+bank (`vibe-fmtron/samples_data.h`) is **build output**: it is generated
+locally from your own DecenTron library by `tools/gen_samples.py` and is not
+committed to this repo. The released `.wasm` embeds loops derived from those
+samples. If you fork this project, use your own licensed samples.
+
+> Samples are from the DecenTron library.
+
+## Building
+
+Needs **Zig 0.13.0** (the SDK's toolchain), Node 18+ (for `vibe-check`) and
+Python 3 (for packing / sample generation). The SDK subset is vendored in
+this repo (`sdk/`, Apache-2.0), so no separate SDK clone is needed.
+
+Windows (Git Bash):
+
+```sh
+export ZIG=/c/path/to/zig.exe   # or put zig on PATH
+export HOME=/c/Users/You        # vibe-check expects $HOME
+sh tools/build.sh vibe-fmtron   # -> build/vibe-fmtron.wasm + .zip
+node tools/vibe-check.mjs build/vibe-fmtron.wasm
+```
+
+(`tools/build.sh` also packs the `.zip` with `python3` when `zip` is absent;
+on Windows make sure `python3` resolves to a real Python, not the Store stub.)
+
+## Licence
+
+GPL-3.0-only — see `LICENSE`. The vendored VIBE FM SDK under `sdk/` is
+Apache-2.0 (see `sdk/LICENSE` / `sdk/NOTICE`) and remains under its own licence.
+
+Unofficial firmware, without warranty: you use it at your own risk.
