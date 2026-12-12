@@ -3,6 +3,8 @@ build/
 *.wasm
 *.zip
 
+!docs/firmware/*.wasm
+
 # generated sample bank (tools/gen_samples.py builds it from your local DecenTron library;
 # DecenTron audio is not redistributed in this repo)
 vibe-fmtron/samples_data.h
