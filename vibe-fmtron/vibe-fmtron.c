@@ -867,6 +867,7 @@ static const char *const HELP[] = {
 #define ST_GX0 80
 #define ST_GY0 128
 static int stage_note = -1, stage_note_trk;   /* the stage keyboard's held note (control flow) */
+static int stage_oct = 1;                     /* stage keyboard octave (base = 36 + 12*oct) */
 #define ST_GCW 50
 #define ST_GPITCH 44
 static uint16_t stage_fb[960 * 540];
@@ -1229,6 +1230,11 @@ void vibe_on_event(const vibe_event *e)
       int x = VIBE_TOUCH_X(e), y = VIBE_TOUCH_Y(e);
       if (y >= 6 && y < 38 && x >= 340 && x < 404) {          /* the PLAY/STOP button */
         transport_set(!seq_on_ctl);
+      } else if (y >= 6 && y < 38 && x >= 406 && x < 470) {     /* tempo: left half -, right half + */
+        float v = vibe_param_get(P_BPM) + (x < 438 ? -1.0f : 1.0f);
+        vibe_param_set(P_BPM, v < 40.0f ? 40.0f : (v > 240.0f ? 240.0f : v));
+        vibe_tempo_set(vibe_param_get(P_BPM));
+        param_req++;
       } else if (y >= 6 && y < 38 && x >= 250 && x < 302) {    /* the track chip cycles the track */
         sel_trk = (sel_trk + 1) % 6;
         vibe_param_set(P_MIXSEL, (float)(sel_trk + 1));
@@ -1260,6 +1266,8 @@ void vibe_on_event(const vibe_event *e)
             vibe_param_set(P_MIXSEL, (float)(t + 1));
             param_req++;
           }
+        } else if (sel_trk == 5 && x >= 170 && x < 260 && y >= 182 && y < 202) {
+          sel_lane = (sel_lane + 1) & 15;                      /* LANE tap cycles the lane */
         } else if (y >= SEQ_GY0 && y < SEQ_GY0 + 4 * SEQ_GPITCH && x >= SEQ_GX0) {
           int col = (x - SEQ_GX0) / SEQ_GCW, sub = (y - SEQ_GY0) / SEQ_GPITCH;
           int s = sub * 16 + col;
@@ -1289,8 +1297,10 @@ void vibe_on_event(const vibe_event *e)
             int i = (x - 16) / 76;
             if (i >= 0 && i < 4) sec_switch(i);                /* section buttons A-D */
           }
-        } else if (y >= 76 && y < 76 + 6 * 28) {
-          int t = (y - 76) / 28;
+        } else if (y >= 70 && y < 96 && sel_trk < 5) {
+          cycle_inst(sel_trk, x < 150 ? -1 : 1);               /* the instrument strip: ◀ ▶ */
+        } else if (y >= 102 && y < 102 + 6 * 25) {
+          int t = (y - 102) / 25;
           if (x >= 365 && x < 391) {                           /* M badge */
             float cur = vibe_param_get(PMIXM(t));
             vibe_param_set(PMIXM(t), cur > 0.5f ? 0.0f : 1.0f);
@@ -1374,8 +1384,12 @@ void vibe_on_event(const vibe_event *e)
     } else if (sel_trk == 5 && y >= 306 && y < 336 && x >= 80) {
       int lane = (x - 80) / 52;
       if (lane >= 0 && lane < 16) { sel_lane = lane; queue_push(1, lane, 0.9f, 0, 1.0f, 5); }
+    } else if (y >= 442 && y < 466 && x >= 80 && x < 170) {
+      if (stage_oct > 0) stage_oct--;
+    } else if (y >= 442 && y < 466 && x >= 790 && x < 880) {
+      if (stage_oct < 4) stage_oct++;
     } else if (y >= 470 && y < 528 && x >= 80 && x < 880) {
-      int note = 48 + (x - 80) / 32;
+      int note = 36 + stage_oct * 12 + (x - 80) / 32;
       stage_note = note; stage_note_trk = sel_trk;
       last_note = note;
       if (sel_trk == 5) queue_push(1, note & 15, 0.9f, 0, 1.0f, 5);
@@ -1721,7 +1735,7 @@ void vibe_on_stage(uint16_t *fb, int w, int h)   /* the big playable surface (Ra
         for (int l = 0; l < 16; l++) if (bits & (1u << l)) cnt++;
         col = vg_mix(CELL, ICE, cnt * 0.14f);
       }
-      vg_rect(x, y, 42, 34, col);
+      vg_round(x, y, 42, 34, 6, col);
       if (s < len && tsel < 5 && pat_scratch.t[tsel][s].on && pat_scratch.t[tsel][s].lock)
         vg_rect(x + 38, y + 2, 4, 4, ICE);
       if (s == cursor_step) vg_frame(x - 2, y - 2, 46, 38, 3, ICE);
@@ -1735,14 +1749,22 @@ void vibe_on_stage(uint16_t *fb, int w, int h)   /* the big playable surface (Ra
     }
   } else
     vg_text("click steps to toggle · keyboard below plays the selected track", 80, 314, VG_MED, MUTED, VG_LEFT);
+  vg_round(80, 442, 90, 24, 6, CELL);
+  vg_text("OCT -", 125, 448, VG_BOLD, MUTED, VG_CENTER);
+  vg_round(790, 442, 90, 24, 6, CELL);
+  vg_text("OCT +", 835, 448, VG_BOLD, MUTED, VG_CENTER);
+  {
+    char ob[4] = { 'C', (char)('2' + stage_oct), 0 };
+    vg_text(ob, 480, 448, VG_MED, ICE, VG_CENTER);
+  }
   for (int k = 0; k < 25; k++) {                                       /* the keyboard strip */
-    int note = 48 + k, x = 80 + k * 32;
+    int note = 36 + stage_oct * 12 + k, x = 80 + k * 32;
     int pc = note % 12;
     uint32_t col = (pc == 1 || pc == 3 || pc == 6 || pc == 8 || pc == 10) ? 0x17141Fu : 0xD8D4E8u;
     if (note == stage_note) col = ICE;
     vg_rect(x, 470, 30, 58, col);
   }
-  vg_text("keys play the selected track", 480, 446, VG_SMALL, MUTED, VG_CENTER);
+  vg_text("keys play the selected track", 480, 420, VG_SMALL, MUTED, VG_CENTER);
 }
 static const char *const TAB_NAMES[7] = { "PLAY", "SOUND", "ENV", "LFO", "ARP", "FX", "SEQ" };
 static void draw_tabs(void)                   /* y 41-67, tappable (the event mirrors this geometry) */
@@ -1779,7 +1801,9 @@ static void draw_transport_button(void)       /* the PLAY/STOP button (tap rect 
 {
   int pl = seq_playing_disp;
   vg_round(340, 8, 64, 30, 6, pl ? ICE : LAV);
-  vg_text(pl ? "STOP" : "PLAY", 372, 15, VG_BOLD, 0x000000u, VG_CENTER);
+  if (pl) vg_rect(350, 17, 12, 12, 0x000000u);
+  else vg_tri(350, 16, 350, 30, 362, 23, 0x000000u);
+  vg_text(pl ? "STOP" : "PLAY", 382, 15, VG_BOLD, 0x000000u, VG_CENTER);
 }
 static void page_header(const char *title)
 {
@@ -1788,6 +1812,7 @@ static void page_header(const char *title)
   vg_text(vg_itoa((int)(vibe_param_get(P_BPM) + 0.5f), buf), 464, 10, VG_BIG, ICE, VG_RIGHT);
   draw_transport_button();
   draw_track_chip();
+  vg_rect(16, 38, 448, 2, 0x2A2737);
   draw_tabs();
 }
 static void draw_sound_page(void)
@@ -1820,8 +1845,21 @@ static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer: row
 {
   vg_clear(0x0B0A10);
   page_header("PLAY");
+  {                                             /* the selected track's instrument strip: tap ◀ ▶ to change the sound you play */
+    int t = sel_trk < 5 ? sel_trk : 0;
+    vg_round(12, 70, 456, 26, 8, 0x161228);
+    vg_text("<", 30, 75, VG_BOLD, ICE, VG_CENTER);
+    vg_text(sel_trk < 5 ? VB_INSTS[inst_of_track(t)].name : "CASSETTE DRUMS", 240, 73, VG_BIG, ICE, VG_CENTER);
+    vg_text(">", 450, 75, VG_BOLD, ICE, VG_CENTER);
+    if (sel_trk < 5) {
+      char sb[8];
+      vg_text(SPEED_MODES[(int)(vibe_param_get(PSPD(t)) + 0.5f)], 150, 78, VG_SMALL, MUTED, VG_LEFT);
+      vg_text(vg_itoa((int)(vibe_param_get(PVARI(t)) + 0.5f), sb), 185, 78, VG_SMALL, MUTED, VG_LEFT);
+    }
+  }
   for (int t = 0; t < 6; t++) {
-    int y = 76 + t * 28, sel = t == sel_trk;
+    int y = 102 + t * 25, sel = t == sel_trk;
+    if (sel) vg_round(12, y - 2, 428, 26, 6, 0x1B1830);
     vg_round(16, y, 44, 22, 5, sel ? LAV : CELL);
     {                                             /* the tape reel (spins while the transport runs) */
       float ang = (seq_playing_disp ? (float)(vibe_frames() % 6283u) * 0.001f : 0.0f) + (float)t * 0.7f;
@@ -1848,14 +1886,16 @@ static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer: row
     vg_text("M", 378, y + 5, VG_BOLD, mute ? 0x000000u : MUTED, VG_CENTER);
     vg_round(397, y, 26, 22, 4, solo ? LAV : CELL);
     vg_text("S", 410, y + 5, VG_BOLD, solo ? 0x000000u : MUTED, VG_CENTER);
-    if (sel) vg_frame(12, y - 3, 420, 28, 2, ICE);
+    if (sel) vg_frame(12, y - 2, 428, 26, 2, ICE);
   }
   for (int i = 0; i < 4; i++) {               /* sections A-D (tap = switch at the bar) */
     int x = 16 + i * 76;
     int playing = i == sec_playing_disp;
     vg_round(x, 250, 68, 30, 6, playing ? ICE : CELL);
     char lb[2] = { (char)('A' + i), 0 };
-    vg_text(lb, x + 34, 258, VG_BOLD, playing ? 0x000000u : MUTED, VG_CENTER);
+    vg_text(lb, x + 34, 256, VG_BOLD, playing ? 0x000000u : MUTED, VG_CENTER);
+    for (int s = 0; s < 8; s++)                   /* a tiny preview of the section's first steps */
+      if (secs[i].t[0][s].on) vg_rect(x + 8 + s * 6, 272, 4, 4, playing ? 0x000000u : LAV);
     if (i == sec_edit && !playing) vg_frame(x - 2, 248, 72, 34, 2, LAV);
   }
   {
@@ -1870,8 +1910,8 @@ static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer: row
   mir_mix = vibe_param_get(PMIXL(sel_trk));
   pad_lights();
   vf_begin();
-  vf_value(21, 240, 76 + sel_trk * 28 + 4, 110, 16, &mir_mix, 0.0f, 1.0f, 0.01f);
-  vf_encoder(VE_DATA, 12, 76 + sel_trk * 28, 420, 28);
+  vf_value(21, 240, 102 + sel_trk * 25 + 4, 110, 16, &mir_mix, 0.0f, 1.0f, 0.01f);
+  vf_encoder(VE_DATA, 12, 102 + sel_trk * 25, 420, 24);
   vf_end(ICE);
 }
 static void draw_env_page(void)
@@ -2025,6 +2065,7 @@ static void draw_seq_page(void)
   vg_text(vg_itoa((int)(vibe_param_get(P_BPM) + 0.5f), buf), 464, 10, VG_BIG, ICE, VG_RIGHT);
   draw_transport_button();
   draw_track_chip();
+  vg_rect(16, 38, 448, 2, 0x2A2737);
   draw_tabs();
   {
     char sb[8] = { 'S', 'E', 'C', ' ', 'A', 0 };
@@ -2057,7 +2098,7 @@ static void draw_seq_page(void)
         for (int l = 0; l < 16; l++) if (bits & (1u << l)) cnt++;
         col = vg_mix(CELL, ICE, cnt * 0.14f);
       }
-      vg_rect(x, y, SEQ_CELLW, SEQ_CELLH, col);
+      vg_round(x, y, SEQ_CELLW, SEQ_CELLH, 3, col);
       if (s < len) {                                /* lock dot + fill strip */
         if (tsel < 5) {
           const pstep_t *cst = &pat_scratch.t[tsel][s];
