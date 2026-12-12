@@ -4,8 +4,7 @@
 [FMtron](https://github.com/Tower0fSilence/FMtron) firmware ported to a native
 [VIBE FM SDK](https://github.com/Vibe-FM-SDK/vibe-fm-sdk) firmware: one `.wasm`
 that runs in the VIBE FM plugin (DAW), in the browser, and on the VIBE FM
-hardware. Built for the [VIBE Box Challenge](https://thefirmwarehub.com/lab/)
-(submissions until **18 December 2026, 23:59 CET**); see [`SUBMIT.md`](SUBMIT.md).
+hardware.
 
 Free and open source (**GPL-3.0**), based on Felucca / SLOOP by Leo Kuroshita
 (@kurogedelic), Hügelton Instruments. Built with the VIBE FM SDK (Apache-2.0,
