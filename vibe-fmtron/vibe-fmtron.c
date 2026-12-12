@@ -90,7 +90,7 @@ static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument c
   { "brk_noise",  "Broken noise",    0.0f, 1.0f, 0.0f, "", 0, 0 },
   { "brk_motor",  "Motor wander",    0.0f, 1.0f, 0.0f, "", 0, 0 },
   { "motor_mode", "Motor mode",  0.0f, 2.0f,   0.0f,  "",   3, MOTOR_MODES },
-  { "hiss",    "Tape hiss",     0.0f, 1.0f,   0.125f, "",  0, 0 },
+  { "hiss",    "Tape hiss",     0.0f, 1.0f,   0.0f, "",  0, 0 },
   { "instrument", "T1 Instrument", 0.0f, 23.0f, 0.0f, "", 24, 0 },
   { "inst_t2", "T2 Instrument", 0.0f, 23.0f, 15.0f, "", 24, 0 },
   { "inst_t3", "T3 Instrument", 0.0f, 23.0f, 7.0f,  "", 24, 0 },
@@ -352,6 +352,7 @@ static vd_svf_c a_fhp[6], a_flp[6];          /* per-track filter coefficients (6
 static int rev_clen[4], rev_alen[2];
 static voice hiss_v;                  /* the looping tape-hiss texture (its own decoder) */
 static int hiss_started;
+static float hiss_gate, hiss_slew;    /* hiss follows transport/voices (no constant noise when stopped) */
 static uint32_t param_done;
 static vd_svf brk_f[2];        /* the Broken filter, per channel (post-voice, pre-sat) */
 static vd_svf_c brk_c;
@@ -1023,6 +1024,7 @@ void vibe_on_init(float sample_rate)
   gx = 0.7f; gy = 0.0f; gz = 0.0f; gout = 0.0f;
   gh = 10.0f / SR;                     /* Chua step: ~10 dimensionless time units per second (erratic scroll-switching ~1-3 Hz); fine Euler steps at audio rate track it */
   motor_slew = vd_coef(0.03f, SR);
+  hiss_slew = vd_coef(0.15f, SR);
   vibe_log("VIBE FMTRON started");
 }
 
@@ -1362,6 +1364,37 @@ void vibe_on_event(const vibe_event *e)
       }
     }
     break;
+  case VIBE_EV_EDITOR_DATA: {                     /* the custom Editor page (editor/): 1 transport, 2 step, 3 drum, 9 pattern, 10 state */
+    const uint8_t *d = vibe_editor_data();
+    int n = e->value;
+    if (n >= 1 && d[0] == 1) transport_set(!seq_on_ctl);
+    else if (n >= 2 && d[0] == 2) {
+      int s = d[1] & 63;
+      if (sel_trk < 5) toggle_tape(sel_trk, s); else toggle_lane(sel_lane, s);
+    } else if (n >= 2 && d[0] == 3) {
+      if (sel_trk == 5) sel_lane = d[1] & 15;
+      queue_push(1, d[1] & 15, 0.9f, 0, 1.0f, 5);
+    } else if (n >= 1 && d[0] == 9) {
+      uint8_t out[4 + NSTEPS_MAX * 3];
+      int k = 0;
+      out[k++] = 9; out[k++] = (uint8_t)sel_trk;
+      out[k++] = (uint8_t)(sel_trk < 5 ? (pat_scratch.len[sel_trk] ? pat_scratch.len[sel_trk] : 16)
+                                       : (pat_scratch.dlen ? pat_scratch.dlen : 16));
+      out[k++] = (uint8_t)sel_lane;
+      for (int s = 0; s < NSTEPS_MAX; s++) {
+        if (sel_trk < 5) {
+          out[k++] = pat_scratch.t[sel_trk][s].on; out[k++] = pat_scratch.t[sel_trk][s].note; out[k++] = pat_scratch.t[sel_trk][s].vel;
+        } else {
+          out[k++] = (uint8_t)(pat_scratch.drum[s] & 255); out[k++] = (uint8_t)(pat_scratch.drum[s] >> 8); out[k++] = 0;
+        }
+      }
+      vibe_editor_post(out, k);
+    } else if (n >= 1 && d[0] == 10) {
+      uint8_t out[4] = { 10, (uint8_t)seq_step_disp, (uint8_t)sec_playing_disp, (uint8_t)seq_playing_disp };
+      vibe_editor_post(out, 4);
+    }
+    break;
+  }
   default: break;
   }
 }
@@ -1400,13 +1433,16 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
   /* Motor at block rate: advance each Chua `frames` steps and smooth once per block (the 30 ms slew
    * makes block-rate pitch updates inaudible, and vd_exp2 once per voice per block is far cheaper). */
   if (a_motmode == 2) for (int n = 0; n < frames; n++) gout = chua_step(&gx, &gy, &gz);
+  int any_active = 0;
   {
     float slew_n = 1.0f;
     for (int n = 0; n < frames; n++) slew_n *= (1.0f - motor_slew);
     slew_n = 1.0f - slew_n;
+    any_active = 0;
     for (int i = 0; i < VOICES; i++) {
       voice *v = &V[i];
       if (!v->env.stage) continue;
+      any_active = 1;
       float age_s = (float)(samp_ctr + frames - v->on_samp);
       float target;
       if (a_motmode == 2) {
@@ -1439,6 +1475,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
   float step_samples = bpm_eff > 0.0f ? 0.25f * 60.0f / bpm_eff * SR : SR * 0.125f;
   for (int n = 0; n < frames; n++) {
     samp_ctr++;
+    hiss_gate += (((bpf > 0.0f || any_active) ? 1.0f : 0.0f) - hiss_gate) * hiss_slew;   /* hiss only while the tape runs */
     if (bpf > 0.0f) {
       double bt = beat0 + n * bpf;
       long long cur = (long long)(bt * 4.0);
@@ -1590,7 +1627,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
       hiss_v.s_cur = ima_next(&hiss_v);
       hiss_v.s_nxt = ima_next(&hiss_v);
     }
-    float hv = voice_sample(&hiss_v, (float)hiss_v.z->sr / SR) * a_hiss * 0.5f;   /* the tape hiss loop */
+    float hv = voice_sample(&hiss_v, (float)hiss_v.z->sr / SR) * a_hiss * 0.35f * hiss_gate;   /* the tape hiss loop */
     xL = vd_tanh(xL * drive) * sat_gain + nz_amt + hv;      /* Broken saturation + noise + hiss */
     xR = vd_tanh(xR * drive) * sat_gain + nz_amt + hv;
     xL *= dip_gain; xR *= dip_gain;
@@ -1733,13 +1770,22 @@ static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer: row
   for (int t = 0; t < 6; t++) {
     int y = 76 + t * 28, sel = t == sel_trk;
     vg_round(16, y, 44, 22, 5, sel ? LAV : CELL);
+    {                                             /* the tape reel (spins while the transport runs) */
+      float ang = (seq_playing_disp ? (float)(vibe_frames() % 6283u) * 0.001f : 0.0f) + (float)t * 0.7f;
+      vg_circle(76, y + 11, 10, CELL);
+      for (int kk = 0; kk < 3; kk++) {
+        float a = ang + (float)kk * 0.3333f;
+        vg_line(76 + vd_sin(a + 0.25f) * 3, y + 11 + vd_sin(a) * 3,
+                76 + vd_sin(a + 0.25f) * 9, y + 11 + vd_sin(a) * 9, 2, sel ? ICE : MUTED);
+      }
+    }
     if (t < 5) {
       char lb[3] = { 'T', (char)('1' + t), 0 };
       vg_text(lb, 38, y + 5, VG_BOLD, sel ? 0x000000u : MUTED, VG_CENTER);
-      vg_text(VB_INSTS[inst_of_track(t)].name, 68, y + 4, VG_MED, sel ? INK : MUTED, VG_LEFT);
+      vg_text(VB_INSTS[inst_of_track(t)].name, 94, y + 4, VG_MED, sel ? INK : MUTED, VG_LEFT);
     } else {
       vg_text("DRMS", 38, y + 5, VG_BOLD, sel ? 0x000000u : MUTED, VG_CENTER);
-      vg_text("CASSETTE", 68, y + 4, VG_MED, sel ? INK : MUTED, VG_LEFT);
+      vg_text("CASSETTE", 94, y + 4, VG_MED, sel ? INK : MUTED, VG_LEFT);
     }
     float lev = vibe_param_get(PMIXL(t));
     vg_rect(240, y + 6, 110, 10, CELL);

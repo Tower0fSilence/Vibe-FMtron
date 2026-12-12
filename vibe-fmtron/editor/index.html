@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- VIBE FMTRON custom Editor page (SDK 16): a full playable surface for Rack/Editor views and the
+     plugin window - transport, track/instrument selectors, the 64-step grid, drum lanes, a keyboard,
+     Broken Machine and ENV/send sliders, plus the device display mirrored. Everything goes through
+     window.vibe (vibe-editor.js from the host); the firmware stays the truth. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>VIBE FMTRON</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>VIBE <span>FMTRON</span></h1>
+  <div class="transport">
+    <button id="playBtn" class="play">PLAY</button>
+    <label>Tempo <input type="range" id="bpm" min="40" max="240"> <span id="bpmv"></span></label>
+    <label>Master <input type="range" id="master" min="0" max="1000"></label>
+    <span id="secLabel" class="sec">SEC A</span>
+  </div>
+  <canvas id="disp" width="480" height="320"></canvas>
+</header>
+<main>
+  <section class="card">
+    <h2>TRACK</h2>
+    <div id="trackChips"></div>
+    <label class="row">Instrument
+      <select id="instSel"></select>
+    </label>
+    <div id="laneRow" class="lanes"></div>
+  </section>
+  <section class="card steps">
+    <h2>STEPS <span id="lenLabel"></span></h2>
+    <div id="grid"></div>
+    <p class="hint">Click a step to toggle it. Play notes on the keyboard below (or your MIDI keyboard).</p>
+  </section>
+  <section class="card">
+    <h2>BROKEN MACHINE</h2>
+    <label>Filter <input type="range" id="brk_filter" min="0" max="1000"></label>
+    <label>Sat <input type="range" id="brk_sat" min="0" max="1000"></label>
+    <label>Noise <input type="range" id="brk_noise" min="0" max="1000"></label>
+    <label>Motor <input type="range" id="brk_motor" min="0" max="1000"></label>
+    <label class="row">Motor mode <select id="motorMode"></select></label>
+    <label>Hiss <input type="range" id="hiss" min="0" max="1000"></label>
+    <label>Aux in <input type="range" id="aux_in" min="0" max="1000"></label>
+  </section>
+  <section class="card">
+    <h2>ENV · SENDS</h2>
+    <label>Attack <input type="range" id="envA" min="0" max="1000"></label>
+    <label>Decay <input type="range" id="envD" min="0" max="1000"></label>
+    <label>Sustain <input type="range" id="envS" min="0" max="1000"></label>
+    <label>Release <input type="range" id="envR" min="0" max="1000"></label>
+    <label>Rev send <input type="range" id="revSend" min="0" max="1000"></label>
+    <label>Dly send <input type="range" id="dlySend" min="0" max="1000"></label>
+  </section>
+</main>
+<footer>
+  <div class="octrow">
+    <button id="octDn">OCT −</button><span id="octLabel"></span><button id="octUp">OCT +</button>
+    <span class="hint">click the keys to play the selected track</span>
+  </div>
+  <div id="keys"></div>
+</footer>
+<script src="vibe-editor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
