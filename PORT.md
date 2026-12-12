@@ -55,8 +55,14 @@ This branch (`sloop-port`) rebuilds the workflow faithfully on top of the M1 sam
    (`song.bin`). Dead MIX/GLOBAL/PATTERN page draws from the simplified build
    are still in the file (unreachable) — removed in the P2 cleanup.
    Verified: vibe-check PASSED; wasmtest page/section/tap screenshots.
-2. **P2 — 64-step patterns**: per-track length 16/32/64, pattern format v2
-   (sections + song in one project file), SEQ page 64-cell view (4×16), step lengths.
+2. **P2 — 64-step patterns** ✅: per-track lengths 16/32/48/64 (master 64-step
+   clock, musical bars every 16 steps), pattern format **v2** (`VFP2`, v1 files
+   migrated), SEQ page shows the selected track's 64 steps (4×16) + mini
+   overview of all tracks, length edited by tap/F3/F4, arrangement editor
+   (tap ARR EDIT: section/bars/add/delete/loop, persisted to `song.bin`),
+   dead simplified-build pages removed. Verified: vibe-check PASSED;
+   wasmtest screenshots (64-grid, LEN tap, arrangement edit, section switch);
+   caught+fixed a parse bug that wiped defaults when no file existed.
 3. **P3 — Sloop step features**: parameter locks per step, micro-timing nudges,
    fill conditions, SONG REC (record section switches while playing into the arrangement),
    punch-in FX throws, drum lane editing depth.
