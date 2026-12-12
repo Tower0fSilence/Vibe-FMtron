@@ -1295,9 +1295,9 @@ void vibe_on_event(const vibe_event *e)
         if (i >= 0 && i < 7) page = i;
       } else if (page == PG_SEQ) {
         if (arr_mode) {
-          if (x >= 330 && x < 430 && y >= 220 && y < 240) { arr_loop = !arr_loop; song_save(); }
-          else if (y >= 224 && y < 224 + 6 * 16) {
-            int ent = arr_view0 + (y - 224) / 16;
+          if (x >= 330 && x < 430 && y >= 212 && y < 232) { arr_loop = !arr_loop; song_save(); }
+          else if (y >= 216 && y < 216 + 4 * 15) {
+            int ent = arr_view0 + (y - 216) / 15;
             if (ent >= 0 && ent < arr_count) arr_cursor = ent;
           }
         } else if (x >= 376 && x < 464 && y >= 202 && y < 222) {
@@ -1326,16 +1326,9 @@ void vibe_on_event(const vibe_event *e)
             cursor_step = s;
             if (sel_trk < 5) toggle_tape(sel_trk, s); else toggle_lane(sel_lane, s);
           }
-        } else if (y >= 224 && y < 224 + 6 * 13 && x >= 16) {
-          int t = (y - 224) / 13;
-          if (t >= 0 && t < 6) {
-            sel_trk = t;
-            vibe_param_set(P_MIXSEL, (float)(t + 1));
-            param_req++;
-          }
         }
       } else if (page == PG_PLAY) {                            /* track rows, sections, song */
-        if (y >= 250 && y < 280) {
+        if (y >= 246 && y < 274) {
           if (x >= 386 && x < 464) {                           /* SONG toggle */
             float cur = vibe_param_get(P_SONG);
             vibe_param_set(P_SONG, cur > 0.5f ? 0.0f : 1.0f);
@@ -1348,8 +1341,8 @@ void vibe_on_event(const vibe_event *e)
           }
         } else if (y >= 70 && y < 96 && sel_trk < 5) {
           cycle_inst(sel_trk, x < 150 ? -1 : 1);               /* the instrument strip: ◀ ▶ */
-        } else if (y >= 102 && y < 102 + 6 * 25) {
-          int t = (y - 102) / 25;
+        } else if (y >= 100 && y < 100 + 6 * 24) {
+          int t = (y - 100) / 24;
           if (x >= 365 && x < 391) {                           /* M badge */
             float cur = vibe_param_get(PMIXM(t));
             vibe_param_set(PMIXM(t), cur > 0.5f ? 0.0f : 1.0f);
@@ -1374,8 +1367,8 @@ void vibe_on_event(const vibe_event *e)
           float v = vibe_param_get(PVARI(t)) + 1.0f;
           vibe_param_set(PVARI(t), v > 10.0f ? -10.0f : v);
           param_req++;
-        } else if (y >= 92) {                                  /* tap an instrument: select it */
-          int row = (y - 92) / 17, col = (x - 16) / 224;
+        } else if (y >= 90) {                                  /* tap an instrument: select it */
+          int row = (y - 90) / 15, col = (x - 16) / 224;
           int idx = row * 2 + col;
           if (col >= 0 && col < 2 && row >= 0 && row < 12 && idx < 24) {
             sound_cursor = idx;
@@ -1399,11 +1392,11 @@ void vibe_on_event(const vibe_event *e)
           param_req++;
         }
       } else if (page == PG_FX) {
-        if (y >= 286 && y < 310) {                              /* punch throws (hold) */
+        if (y >= 254 && y < 278) {                              /* punch throws (hold) */
           if (x >= 16 && x < 156) thr_rev = 1;
           else if (x >= 166 && x < 306) thr_dly = 1;
           else if (x >= 316 && x < 464) thr_brk = 1;
-        } else if (x >= 146 && x < 250 && y >= 160 && y < 184) {       /* motor mode cycles */
+        } else if (x >= 146 && x < 250 && y >= 146 && y < 170) {       /* motor mode cycles */
           float cur = vibe_param_get(P_MOTMODE);
           vibe_param_set(P_MOTMODE, cur >= 2.0f ? 0.0f : cur + 1.0f);
           param_req++;
@@ -1824,9 +1817,17 @@ static void draw_tabs(void)                   /* y 41-67, tappable (the event mi
 {
   for (int i = 0; i < 7; i++) {
     int x = 10 + i * 66;
-    vg_round(x, 41, 60, 26, 5, i == page ? LAV : CELL);
+    vg_round(x, 41, 60, 26, 5, i == page ? ICE : CELL);
     vg_text(TAB_NAMES[i], x + 30, 47, VG_BOLD, i == page ? 0x000000u : MUTED, VG_CENTER);
   }
+}
+static const char *flabel_for(int pg, int f);   /* defined with the transport button below */
+static void draw_softkeys(void)               /* the F1-F6 strip at the bottom of every page (OberVave-style) */
+{
+  vg_rect(0, 282, 480, 38, 0x141126);
+  vg_rect(0, 282, 480, 1, 0x2A2737);
+  for (int f = 0; f < 6; f++)
+    vg_text(flabel_for(page, f), f * 80 + 40, 293, VG_MED, INK, VG_CENTER);
 }
 static void draw_track_chip(void)             /* selected-track chip in the header (tap cycles it) */
 {
@@ -1895,23 +1896,27 @@ static void draw_sound_page(void)
   vg_clear(0x0B0A10);
   page_header("SOUND");
   int t = sel_trk < 5 ? sel_trk : 0;
-  vg_text("T", 16, 68, VG_MED, MUTED, VG_LEFT);
-  vg_text(vg_itoa(t + 1, buf), 30, 68, VG_MED, INK, VG_LEFT);
-  vg_text(VB_INSTS[inst_of_track(t)].name, 52, 68, VG_MED, ICE, VG_LEFT);
-  vg_text("SPEED", 230, 68, VG_MED, MUTED, VG_LEFT);
-  vg_text(SPEED_MODES[(int)(vibe_param_get(PSPD(t)) + 0.5f)], 290, 68, VG_MED, INK, VG_LEFT);
-  vg_text("VARI", 350, 68, VG_MED, MUTED, VG_LEFT);
-  vg_text(vg_itoa((int)(vibe_param_get(PVARI(t)) + 0.5f), buf), 404, 68, VG_MED, INK, VG_LEFT);
+  vg_round(16, 68, 44, 24, 6, LAV);
+  {
+    char lb[3] = { 'T', (char)('1' + t), 0 };
+    vg_text(lb, 38, 74, VG_BOLD, 0x000000u, VG_CENTER);
+  }
+  vg_text(VB_INSTS[inst_of_track(t)].name, 120, 66, VG_BIG, ICE, VG_CENTER);
+  vg_text("SPEED", 280, 72, VG_SMALL, MUTED, VG_LEFT);
+  vg_text(SPEED_MODES[(int)(vibe_param_get(PSPD(t)) + 0.5f)], 330, 72, VG_MED, INK, VG_LEFT);
+  vg_text("VARI", 390, 72, VG_SMALL, MUTED, VG_LEFT);
+  vg_text(vg_itoa((int)(vibe_param_get(PVARI(t)) + 0.5f), buf), 430, 72, VG_MED, INK, VG_LEFT);
   int cur = inst_of_track(t);
+  vg_round(12, 86, 456, 184, 8, 0x141126);
   for (int i = 0; i < 24; i++) {
-    int x = 16 + (i & 1) * 224, y = 92 + (i / 2) * 17;
-    if (i == sound_cursor) vg_rect(x - 4, y - 2, 216, 16, LAV);
+    int x = 16 + (i & 1) * 224, y = 90 + (i / 2) * 15;
+    if (i == sound_cursor) vg_round(x - 4, y - 2, 216, 14, 4, LAV);
     vg_text(VB_INSTS[i].name, x + 2, y, VG_SMALL, i == sound_cursor ? 0x000000u : (i == cur ? ICE : MUTED), VG_LEFT);
   }
-  vg_text("DATA browse · ENTER/F5 select · ENC1 speed · ENC2 varispeed · A track", 16, 296, VG_SMALL, MUTED, VG_LEFT);
+  vg_text("DATA browse · tap or ENTER/F5 select · ENC1 speed · ENC2 varispeed · A track", 16, 266, VG_SMALL, MUTED, VG_LEFT);
   vf_begin();
-  vf_encoder(VE_DATA, 16 + (sound_cursor & 1) * 224, 92 + (sound_cursor / 2) * 17, 216, 16);
-  vf_key(VB_ENTER, 16 + (sound_cursor & 1) * 224, 92 + (sound_cursor / 2) * 17, 216, 16);
+  vf_encoder(VE_DATA, 16 + (sound_cursor & 1) * 224, 90 + (sound_cursor / 2) * 15, 216, 14);
+  vf_key(VB_ENTER, 16 + (sound_cursor & 1) * 224, 90 + (sound_cursor / 2) * 15, 216, 14);
   vf_end(ICE);
   pad_lights();
 }
@@ -1990,7 +1995,7 @@ static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer: row
       vg_text(SPEED_MODES[(int)(vibe_param_get(PSPD(t)) + 0.5f)], 428, 78, VG_SMALL, MUTED, VG_RIGHT);
   }
   for (int t = 0; t < 6; t++) {
-    int y = 102 + t * 25, sel = t == sel_trk;
+    int y = 100 + t * 24, sel = t == sel_trk;
     if (sel) vg_round(12, y - 2, 428, 26, 6, 0x1B1830);
     vg_round(16, y, 44, 22, 5, sel ? LAV : CELL);
     {                                             /* the tape reel (spins while the transport runs) */
@@ -2023,26 +2028,25 @@ static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer: row
   for (int i = 0; i < 4; i++) {               /* sections A-D (tap = switch at the bar) */
     int x = 16 + i * 76;
     int playing = i == sec_playing_disp;
-    vg_round(x, 250, 68, 30, 6, playing ? ICE : CELL);
+    vg_round(x, 246, 68, 28, 6, playing ? ICE : CELL);
     char lb[2] = { (char)('A' + i), 0 };
-    vg_text(lb, x + 34, 256, VG_BOLD, playing ? 0x000000u : MUTED, VG_CENTER);
+    vg_text(lb, x + 34, 251, VG_BOLD, playing ? 0x000000u : MUTED, VG_CENTER);
     for (int s = 0; s < 8; s++)                   /* a tiny preview of the section's first steps */
-      if (secs[i].t[0][s].on) vg_rect(x + 8 + s * 6, 272, 4, 4, playing ? 0x000000u : LAV);
-    if (i == sec_edit && !playing) vg_frame(x - 2, 248, 72, 34, 2, LAV);
+      if (secs[i].t[0][s].on) vg_rect(x + 8 + s * 6, 267, 4, 4, playing ? 0x000000u : LAV);
+    if (i == sec_edit && !playing) vg_frame(x - 2, 244, 72, 32, 2, LAV);
   }
   {
     int on = vibe_param_get(P_SONG) > 0.5f;
-    vg_round(320, 250, 58, 30, 6, fill_active_disp ? ICE : CELL);
-    vg_text("FILL", 349, 258, VG_BOLD, fill_active_disp ? 0x000000u : MUTED, VG_CENTER);
-    vg_round(386, 250, 78, 30, 6, on ? LAV : CELL);
-    vg_text(on ? "SONG ON" : "SONG", 425, 258, VG_BOLD, on ? 0x000000u : MUTED, VG_CENTER);
+    vg_round(320, 246, 58, 28, 6, fill_active_disp ? ICE : CELL);
+    vg_text("FILL", 349, 253, VG_BOLD, fill_active_disp ? 0x000000u : MUTED, VG_CENTER);
+    vg_round(386, 246, 78, 28, 6, on ? LAV : CELL);
+    vg_text(on ? "SONG ON" : "SONG", 425, 253, VG_BOLD, on ? 0x000000u : MUTED, VG_CENTER);
   }
-  vg_text("REC (header) records section switches into the song", 16, 292, VG_SMALL, MUTED, VG_LEFT);
   mir_mix = vibe_param_get(PMIXL(sel_trk));
   pad_lights();
   vf_begin();
-  vf_value(21, 240, 102 + sel_trk * 25 + 4, 110, 16, &mir_mix, 0.0f, 1.0f, 0.01f);
-  vf_encoder(VE_DATA, 12, 102 + sel_trk * 25, 420, 24);
+  vf_value(21, 240, 100 + sel_trk * 24 + 4, 110, 16, &mir_mix, 0.0f, 1.0f, 0.01f);
+  vf_encoder(VE_DATA, 12, 100 + sel_trk * 24, 420, 24);
   vf_end(ICE);
 }
 static void draw_env_page(void)
@@ -2054,6 +2058,7 @@ static void draw_env_page(void)
   vg_clear(0x0B0A10);
   page_header("ENV");
   int t = sel_trk < 5 ? sel_trk : 0;
+  vg_round(12, 76, 456, 132, 8, 0x141126);
   for (int w = 0; w < 4; w++) {
     int y = 84 + w * 34;
     float v = vibe_param_get(PENVA(t) + eoff[w]);
@@ -2114,9 +2119,9 @@ static void draw_arp_page(void)
   vg_text("OCTAVES", 16, 162, VG_MED, MUTED, VG_LEFT);
   vg_text(ARP_OCTS[oct], 150, 160, VG_BIG, ICE, VG_LEFT);
   vg_text("GATE", 16, 204, VG_MED, MUTED, VG_LEFT);
-  vg_rect(120, 207, 240, 13, CELL);
-  vg_rect(120, 207, (int)(240.0f * gate), 13, LAV);
-  vg_text(vg_ftoa(gate * 100.0f, 0, buf), 372, 204, VG_MED, INK, VG_LEFT);
+  vg_round(120, 208, 240, 11, 5, CELL);
+  vg_round(120, 208, (int)(240.0f * gate), 11, 5, LAV);
+  vg_text(vg_ftoa(gate * 100.0f, 0, buf), 372, 200, VG_BIG, INK, VG_LEFT);
   vg_text("arpeggiates held keys on the selected track · ENC1-3 mode/rate/oct · ENC4 gate", 16, 244, VG_SMALL, MUTED, VG_LEFT);
   vf_begin();
   vf_value(43, 120, 204, 240, 20, &mir_arp, 0.0f, 1.0f, 0.01f);
@@ -2133,59 +2138,59 @@ static void draw_fx_page(void)
     float val = vibe_param_get(P_BFILT + i);
     mir_brk[i] = val;
     int cx = 67 + i * 115;
-    vg_text(BNAMES[i], cx, 80, VG_BOLD, MUTED, VG_CENTER);
-    vg_rect(cx - 52, 108, 104, 12, CELL);
-    vg_rect(cx - 52, 108, (int)(104.0f * vd_clamp(val, 0.0f, 1.0f)), 12, LAV);
-    vg_text(vg_ftoa(val * 100.0f, 0, buf), cx, 126, VG_BIG, INK, VG_CENTER);
+    vg_text(BNAMES[i], cx, 76, VG_BOLD, MUTED, VG_CENTER);
+    vg_round(cx - 52, 102, 104, 11, 5, CELL);
+    vg_round(cx - 52, 102, (int)(104.0f * vd_clamp(val, 0.0f, 1.0f)), 11, 5, LAV);
+    vg_text(vg_ftoa(val * 100.0f, 0, buf), cx, 120, VG_BIG, INK, VG_CENTER);
     vibe_led_ring(VE_1 + i, val, 0);
   }
   int mode = (int)(vibe_param_get(P_MOTMODE) + 0.5f);
   if (mode < 0) mode = 0; if (mode > 2) mode = 2;
-  vg_text("MOTOR MODE", 16, 164, VG_MED, MUTED, VG_LEFT);
-  vg_text(MOTOR_MODES[mode], 150, 164, VG_MED, ICE, VG_LEFT);
+  vg_text("MOTOR MODE", 16, 150, VG_MED, MUTED, VG_LEFT);
+  vg_text(MOTOR_MODES[mode], 150, 150, VG_MED, ICE, VG_LEFT);
   {
     int t = sel_trk;
     mir_snd[0] = vibe_param_get(PREV(t)); mir_snd[1] = vibe_param_get(PDLY(t));
     mir_fx2[0] = vibe_param_get(P_REVMIX); mir_fx2[1] = vibe_param_get(P_DLYMIX);
     mir_glob[1] = vibe_param_get(P_HISS); mir_glob[2] = vibe_param_get(P_AUXIN);
-    vg_text("REV SEND", 16, 188, VG_SMALL, MUTED, VG_LEFT);
-    vg_rect(16, 204, 250, 12, CELL);
-    vg_rect(16, 204, (int)(250.0f * mir_snd[0]), 12, LAV);
-    vg_text("DLY SEND", 16, 222, VG_SMALL, MUTED, VG_LEFT);
-    vg_rect(16, 238, 250, 12, CELL);
-    vg_rect(16, 238, (int)(250.0f * mir_snd[1]), 12, LAV);
-    vg_text("HISS", 300, 188, VG_SMALL, MUTED, VG_LEFT);
-    vg_rect(300, 204, 164, 12, CELL);
-    vg_rect(300, 204, (int)(164.0f * mir_glob[1]), 12, LAV);
-    vg_text("AUX IN", 300, 222, VG_SMALL, MUTED, VG_LEFT);
-    vg_rect(300, 238, 164, 12, CELL);
-    vg_rect(300, 238, (int)(164.0f * mir_glob[2]), 12, LAV);
-    vg_text("REV MIX", 16, 262, VG_SMALL, MUTED, VG_LEFT);
-    vg_rect(90, 264, 150, 10, CELL);
-    vg_rect(90, 264, (int)(150.0f * mir_fx2[0]), 10, LAV);
-    vg_text("DLY MIX", 260, 262, VG_SMALL, MUTED, VG_LEFT);
-    vg_rect(330, 264, 134, 10, CELL);
-    vg_rect(330, 264, (int)(134.0f * mir_fx2[1]), 10, LAV);
+    vg_text("REV SEND", 16, 172, VG_SMALL, MUTED, VG_LEFT);
+    vg_round(16, 186, 250, 11, 5, CELL);
+    vg_round(16, 186, (int)(250.0f * mir_snd[0]), 11, 5, LAV);
+    vg_text("DLY SEND", 16, 206, VG_SMALL, MUTED, VG_LEFT);
+    vg_round(16, 220, 250, 11, 5, CELL);
+    vg_round(16, 220, (int)(250.0f * mir_snd[1]), 11, 5, LAV);
+    vg_text("HISS", 300, 172, VG_SMALL, MUTED, VG_LEFT);
+    vg_round(300, 186, 164, 11, 5, CELL);
+    vg_round(300, 186, (int)(164.0f * mir_glob[1]), 11, 5, LAV);
+    vg_text("AUX IN", 300, 206, VG_SMALL, MUTED, VG_LEFT);
+    vg_round(300, 220, 164, 11, 5, CELL);
+    vg_round(300, 220, (int)(164.0f * mir_glob[2]), 11, 5, LAV);
+    vg_text("REV MIX", 16, 238, VG_SMALL, MUTED, VG_LEFT);
+    vg_round(90, 240, 150, 10, 5, CELL);
+    vg_round(90, 240, (int)(150.0f * mir_fx2[0]), 10, 5, LAV);
+    vg_text("DLY MIX", 260, 238, VG_SMALL, MUTED, VG_LEFT);
+    vg_round(330, 240, 134, 10, 5, CELL);
+    vg_round(330, 240, (int)(134.0f * mir_fx2[1]), 10, 5, LAV);
   }
   /* punch-in throws: hold a button (touch down/up releases; DATA push holds BROKEN) */
-  vg_round(16, 286, 140, 24, 6, thr_rev ? ICE : CELL);
-  vg_text("THROW REV", 86, 292, VG_BOLD, thr_rev ? 0x000000u : MUTED, VG_CENTER);
-  vg_round(166, 286, 140, 24, 6, thr_dly ? ICE : CELL);
-  vg_text("THROW DLY", 236, 292, VG_BOLD, thr_dly ? 0x000000u : MUTED, VG_CENTER);
-  vg_round(316, 286, 148, 24, 6, thr_brk ? ICE : CELL);
-  vg_text("THROW BRK", 390, 292, VG_BOLD, thr_brk ? 0x000000u : MUTED, VG_CENTER);
+  vg_round(16, 254, 140, 24, 6, thr_rev ? ICE : CELL);
+  vg_text("THROW REV", 86, 260, VG_BOLD, thr_rev ? 0x000000u : MUTED, VG_CENTER);
+  vg_round(166, 254, 140, 24, 6, thr_dly ? ICE : CELL);
+  vg_text("THROW DLY", 236, 260, VG_BOLD, thr_dly ? 0x000000u : MUTED, VG_CENTER);
+  vg_round(316, 254, 148, 24, 6, thr_brk ? ICE : CELL);
+  vg_text("THROW BRK", 390, 260, VG_BOLD, thr_brk ? 0x000000u : MUTED, VG_CENTER);
   pad_lights();
   vf_begin();
   for (int i = 0; i < 4; i++) {
     int cx = 67 + i * 115;
-    vf_value(i + 1, cx - 52, 104, 104, 24, &mir_brk[i], 0.0f, 1.0f, 0.01f);
+    vf_value(i + 1, cx - 52, 98, 104, 24, &mir_brk[i], 0.0f, 1.0f, 0.01f);
   }
-  vf_value(51, 16, 204, 250, 16, &mir_snd[0], 0.0f, 1.0f, 0.01f);
-  vf_value(52, 16, 238, 250, 16, &mir_snd[1], 0.0f, 1.0f, 0.01f);
-  vf_value(55, 300, 204, 164, 16, &mir_glob[1], 0.0f, 1.0f, 0.01f);
-  vf_value(56, 300, 238, 164, 16, &mir_glob[2], 0.0f, 1.0f, 0.01f);
-  vf_value(53, 90, 264, 150, 14, &mir_fx2[0], 0.0f, 1.0f, 0.01f);
-  vf_value(54, 330, 264, 134, 14, &mir_fx2[1], 0.0f, 1.0f, 0.01f);
+  vf_value(51, 16, 182, 250, 16, &mir_snd[0], 0.0f, 1.0f, 0.01f);
+  vf_value(52, 16, 216, 250, 16, &mir_snd[1], 0.0f, 1.0f, 0.01f);
+  vf_value(55, 300, 182, 164, 16, &mir_glob[1], 0.0f, 1.0f, 0.01f);
+  vf_value(56, 300, 216, 164, 16, &mir_glob[2], 0.0f, 1.0f, 0.01f);
+  vf_value(53, 90, 236, 150, 14, &mir_fx2[0], 0.0f, 1.0f, 0.01f);
+  vf_value(54, 330, 236, 134, 14, &mir_fx2[1], 0.0f, 1.0f, 0.01f);
   vf_end(ICE);
 }
 static void draw_seq_page(void)
@@ -2279,29 +2284,30 @@ static void draw_seq_page(void)
   vg_text("LEN", 380, 206, VG_SMALL, MUTED, VG_LEFT);
   vg_text(vg_itoa(len, buf), 406, 204, VG_MED, ICE, VG_LEFT);
   vg_text(arr_mode ? "ARR EDIT *" : "ARR EDIT", 16, 206, VG_SMALL, arr_mode ? ICE : MUTED, VG_LEFT);
-  if (!arr_mode) {                            /* mini overview of all tracks (first 16 cells) */
-    for (int t = 0; t < 6; t++) {
-      int y = 224 + t * 13, tl = t < 5 ? (pat_scratch.len[t] ? pat_scratch.len[t] : 16) : (pat_scratch.dlen ? pat_scratch.dlen : 16);
-      if (t < 5) {
-        char lb[3] = { 'T', (char)('1' + t), 0 };
-        vg_text(lb, 16, y, VG_SMALL, t == tsel ? ICE : MUTED, VG_LEFT);
-      } else
-        vg_text("DR", 16, y, VG_SMALL, t == tsel ? ICE : MUTED, VG_LEFT);
-      for (int s = 0; s < 16; s++) {
-        uint32_t col = CELL;
-        if (t < 5) { if (pat_scratch.t[t][s % tl].on) col = LAV; }
-        else if (pat_scratch.drum[s % tl] & 0xFFFFu) col = ICE;
-        vg_rect(52 + s * 24, y + 2, 20, 8, col);
+  if (!arr_mode) {                            /* the song at a glance (all tracks live on PLAY) */
+    vg_text("SONG", 16, 228, VG_SMALL, MUTED, VG_LEFT);
+    {
+      int x = 64;
+      for (int i = 0; i < arr_count && i < 8; i++) {
+        char lb[8];
+        int b = arr_ent[i].bars;
+        lb[0] = (char)('A' + arr_ent[i].sec); lb[1] = 'x';
+        lb[2] = (char)('0' + b / 10); lb[3] = (char)('0' + b % 10); lb[4] = 0;
+        if (b < 10) { lb[2] = lb[3]; lb[3] = 0; }
+        vg_round(x, 226, 48, 18, 4, (i & 1) ? CELL : 0x241E3A);
+        vg_text(lb, x + 24, 230, VG_SMALL, INK, VG_CENTER);
+        x += 52;
       }
+      if (arr_loop) vg_text("LOOP", 464, 230, VG_SMALL, ICE, VG_RIGHT);
     }
-    vg_text("DATA step · ENTER toggle · ENC1 note · ENC2 vel · ENC4 inst · pads steps", 16, 306, VG_SMALL, MUTED, VG_LEFT);
+    vg_text("DATA step · ENTER toggle · ENC1 note · ENC2 vel · ENC4 inst · pads steps", 16, 256, VG_SMALL, MUTED, VG_LEFT);
   } else {                                    /* the song arrangement editor */
     if (arr_cursor < arr_view0) arr_view0 = arr_cursor;
-    if (arr_cursor >= arr_view0 + 6) arr_view0 = arr_cursor - 5;
+    if (arr_cursor >= arr_view0 + 4) arr_view0 = arr_cursor - 3;
     if (arr_view0 < 0) arr_view0 = 0;
     if (arr_view0 > arr_count - 1) arr_view0 = arr_count - 1;
-    for (int i = 0; i < 6 && arr_view0 + i < arr_count; i++) {
-      int ent = arr_view0 + i, y = 224 + i * 16;
+    for (int i = 0; i < 4 && arr_view0 + i < arr_count; i++) {
+      int ent = arr_view0 + i, y = 216 + i * 15;
       char lb[12];
       lb[0] = (char)('1' + ent / 10); if (ent < 10) lb[0] = (char)('1' + ent - 1 + 1);
       lb[0] = (char)('0' + (ent + 1) / 10); lb[1] = (char)('0' + (ent + 1) % 10); lb[2] = '.';
@@ -2312,8 +2318,8 @@ static void draw_seq_page(void)
       vg_text(lb, 16, y, VG_MED, ent == arr_cursor ? ICE : MUTED, VG_LEFT);
       if (ent == arr_cursor) vg_frame(12, y - 2, 200, 18, 2, ICE);
     }
-    vg_text(arr_loop ? "LOOP ON" : "LOOP OFF", 330, 224, VG_MED, arr_loop ? ICE : MUTED, VG_LEFT);
-    vg_text("DATA entry · ENC1 section · ENC2 bars · ENC3 add · ENC4 delete · A loop · ENTER done", 16, 306, VG_SMALL, MUTED, VG_LEFT);
+    vg_text(arr_loop ? "LOOP ON" : "LOOP OFF", 330, 216, VG_MED, arr_loop ? ICE : MUTED, VG_LEFT);
+    vg_text("DATA entry · ENC1 section · ENC2 bars · ENC3 add · ENC4 delete · A loop · ENTER done", 16, 256, VG_SMALL, MUTED, VG_LEFT);
   }
   pad_lights();
   vf_begin();
@@ -2351,13 +2357,13 @@ void vibe_on_draw(uint16_t *fb)
     if (page == PG_SOUND) sound_cursor = inst_of_track(sel_trk < 5 ? sel_trk : 0);
   }
   switch (page) {
-  case PG_PLAY: draw_play_page(); return;
-  case PG_SEQ: draw_seq_page(); return;
-  case PG_SOUND: draw_sound_page(); return;
-  case PG_ENV: draw_env_page(); return;
-  case PG_LFO: draw_lfo_page(); return;
-  case PG_ARP: draw_arp_page(); return;
-  case PG_FX: draw_fx_page(); return;
+  case PG_PLAY: draw_play_page(); draw_softkeys(); return;
+  case PG_SEQ: draw_seq_page(); draw_softkeys(); return;
+  case PG_SOUND: draw_sound_page(); draw_softkeys(); return;
+  case PG_ENV: draw_env_page(); draw_softkeys(); return;
+  case PG_LFO: draw_lfo_page(); draw_softkeys(); return;
+  case PG_ARP: draw_arp_page(); draw_softkeys(); return;
+  case PG_FX: draw_fx_page(); draw_softkeys(); return;
   default: break;
   }
 }
