@@ -1,5 +1,5 @@
 {
-  "what": "Mellotron tape rompler groovebox: the full Sloop workflow (layers, sections A-D, song arrangement + SONG REC, parameter locks, micro-nudges, fills) with 24 multisampled DecenTron tape instruments, 5 tape tracks + Cassette drums + audio-in tape track, and a Broken Machine (damaged-tape filter, saturation, crackle, Chua-chaotic motor wander).",
+  "what": "Mellotron tape rompler groovebox: full Sloop workflow (layers, sections, song + SONG REC, locks, micro-nudges, fills), 24 multisampled DecenTron instruments, 6 tracks + audio-in, Broken Machine with Chua motor wander.",
   "author": "Tower0f Silence",
   "kinds": ["groove"],
   "play": "https://tower0fsilence.github.io/Vibe-FMtron/emulator.html",
