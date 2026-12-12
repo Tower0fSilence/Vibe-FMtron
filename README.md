@@ -10,6 +10,12 @@ Free and open source (**GPL-3.0**), based on Felucca / SLOOP by Leo Kuroshita
 (@kurogedelic), Hügelton Instruments. Built with the VIBE FM SDK (Apache-2.0,
 vendored under `sdk/`).
 
+<p align="center">
+<a href="cheat.html"><b>Cheat sheet</b></a> ·
+<a href="https://play.thefirmwarehub.com/"><b>Emulator / Playground</b></a> (drop <code>vibe-fmtron.wasm</code> on it) ·
+<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.5.1"><b>Download v0.5.1</b></a>
+</p>
+
 ## Vibe FM additions
 
 Everything below is only possible (or much better) on VIBE FM:
