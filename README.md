@@ -70,8 +70,10 @@ VIBE FM the limits lift:
       (slots A–D in `vibe_store_*`) · SEQ (step grid). Pad LEDs mirror the
       playing drum step. **Stage view** (960×540): rotating tape reels over a
       big clickable step grid. FOCUS (`vf_*`) on every page.
-- [ ] **M4** — icon, full `vibe-check`, emulator + plugin play test, release
-      `.zip`, submit to the hub by 18 Dec 2026.
+- [x] **M4** — icon, full `vibe-check` (PASSED incl. Stage/Touch/Storage/MIDI
+      checks), emulator load test, release tag `v0.3.0`. Submission fields and
+      checklist: see [`SUBMIT.md`](SUBMIT.md) — submit on the hub by
+      **18 Dec 2026, 23:59 CET**.
 
 ## Samples and rights
 
