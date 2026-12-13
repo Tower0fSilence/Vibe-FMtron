@@ -88,8 +88,13 @@ does what its caption says.
 
 ## Samples and rights
 
-Tape samples are from the **DecenTron library** (user-owned); Cassette drums
-likewise converted. The generated bank (`vibe-fmtron/samples_data.h`) is
+Tape samples come from the Pianobook packs
+[DecenTron](https://www.pianobook.co.uk/packs/decentron/) (Mellotron samples by
+Taijigui, packaged by Stefano Garuti) and
+[Cassette Drums](https://www.pianobook.co.uk/packs/cassette-drums/) by Dan Keen,
+converted and processed at build time; the tape-hiss loop is CC0 by stecman
+(Freesound 375984), via the DecenTron pack. The generated bank
+(`vibe-fmtron/samples_data.h`) is
 **build output**, produced locally from your own library by
 `tools/gen_samples.py` and not committed to this repo; the released `.wasm`
 embeds loops derived from those samples. If you fork this project, use your
