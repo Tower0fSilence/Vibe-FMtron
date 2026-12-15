@@ -90,7 +90,7 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
 static const char *const MOTOR_MODES[3] = { "KEY", "AFTER", "FREE" };
 static const char *const SPEED_MODES[3] = { "1/2", "1X", "2X" };
 static const char *const DRUMKIT_MODES[6] = { "TAPE", "ETHNIC", "ORCHESTRAL", "FOUND", "GHANA", "RUSTY" };
-static const char *INST_CHOICES[32];                /* filled from VB_INSTS in vibe_on_init (31 CC0 instruments) */
+static const char *INST_CHOICES[40];                /* filled from VB_INSTS in vibe_on_init (35 CC0 instruments) */
 static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument choices point at VB_INSTS names */
   { "master",  "Master",        0.0f, 1.0f,   0.8f,  "",   0, 0 },
   { "bpm",     "Tempo",         40.0f, 240.0f, 112.0f, "bpm", 0, 0 },
@@ -101,11 +101,11 @@ static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument c
   { "brk_motor",  "Motor wander",    0.0f, 1.0f, 0.0f, "", 0, 0 },
   { "motor_mode", "Motor mode",  0.0f, 2.0f,   0.0f,  "",   3, MOTOR_MODES },
   { "hiss",    "Tape hiss",     0.0f, 1.0f,   0.0f, "",  0, 0 },
-  { "instrument", "T1 Instrument", 0.0f, 30.0f, 0.0f, "", 31, 0 },
-  { "inst_t2", "T2 Instrument", 0.0f, 30.0f, 15.0f, "", 31, 0 },
-  { "inst_t3", "T3 Instrument", 0.0f, 30.0f, 7.0f,  "", 31, 0 },
-  { "inst_t4", "T4 Instrument", 0.0f, 30.0f, 12.0f, "", 31, 0 },
-  { "inst_t5", "T5 Instrument", 0.0f, 30.0f, 2.0f,  "", 31, 0 },
+  { "instrument", "T1 Instrument", 0.0f, 34.0f, 0.0f, "", 35, 0 },
+  { "inst_t2", "T2 Instrument", 0.0f, 34.0f, 15.0f, "", 35, 0 },
+  { "inst_t3", "T3 Instrument", 0.0f, 34.0f, 7.0f,  "", 35, 0 },
+  { "inst_t4", "T4 Instrument", 0.0f, 34.0f, 12.0f, "", 35, 0 },
+  { "inst_t5", "T5 Instrument", 0.0f, 34.0f, 2.0f,  "", 35, 0 },
   { "speed_t1", "T1 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
   { "speed_t2", "T2 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
   { "speed_t3", "T3 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
@@ -1043,7 +1043,7 @@ void vibe_on_init(float sample_rate)
 {
   SR = sample_rate;
   vibe_notes(VIBE_NOTES);
-  for (int i = 0; i < VB_DRUM_INST && i < 32; i++) INST_CHOICES[i] = VB_INSTS[i].name;
+  for (int i = 0; i < VB_DRUM_INST && i < 40; i++) INST_CHOICES[i] = VB_INSTS[i].name;
   build_params();
   for (int t = 0; t < 5; t++) PARAMS_ALL[PINST(t)].choices = INST_CHOICES;
   vibe_params(PARAMS_ALL, P_COUNT);

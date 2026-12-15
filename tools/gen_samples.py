@@ -95,6 +95,10 @@ CATALOG = [
     ("extra/bear-sax/Bear_Sax/Samples", "BARI SAX", "", "looped", 5),
     ("extra/erhu/Samples/sus", "ERHU", "", "", 5),
     ("extra/hang-full", "HANG", "", "", 5),
+    ("extra/tanpura", "TANPURA", "", "", 1),
+    ("extra/conch", "CONCH", "", "", 1),
+    ("extra/whirly", "WHIRLY", "", "", 1),
+    ("extra/dist-guitar", "DIST GTR", "", "", 4),
 ]
 
 MELLO_RATE = 16000
