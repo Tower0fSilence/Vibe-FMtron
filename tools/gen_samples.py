@@ -330,7 +330,10 @@ def main():
         if not wavs:
             print(f"  ! mojomills {folder}: no wavs in {d} (skipped)")
             continue
-        sr, x = sio.read_any_wav(wavs[0])
+        def _num(p):
+            m = re.search(r"-(\d+)\.wav$", p.name)
+            return int(m.group(1)) if m else 1 << 30
+        sr, x = sio.read_any_wav(min(wavs, key=_num))
         x = trim(x, sr)
         x = sio.resample(x, sr, MELLO_RATE)
         s_i16, loop = pack_mellotron(x, MELLO_RATE)
