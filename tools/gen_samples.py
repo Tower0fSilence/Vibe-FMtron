@@ -301,21 +301,41 @@ def pack_mellotron(x, sr, force_loop=False):
         return math.sqrt(sum((x[a0 + i] - x[b0 + i]) ** 2 for i in range(n)) / n)
     # (len(x) >= attack+loop_len+1 is invariant here: the shrink above and the early
     # return guarantee it, so the search below always runs.)
+    def _leak(cand):
+        # attack-transient penalty (as FMtron): first-30ms vs +200ms RMS at the loop head
+        h30 = _srms(x[cand:cand + jf0])
+        l30 = _srms(x[cand + int(0.2 * sr):cand + int(0.2 * sr) + jf0])
+        return max(0.0, math.log(h30 / l30)) if h30 > 1e-12 and l30 > 1e-12 else 0.0
+    def _jhead(cand):
+        # short-term junction jump (as FMtron): loop-head 30 ms vs its source predecessor
+        # segment and vs the stored attack tail it morphs from
+        h30 = _srms(x[cand:cand + jf0])
+        p30 = _srms(x[cand - jf0:cand])
+        if h30 <= 1e-12:
+            return 0.0
+        j = abs(math.log(h30 / p30)) if p30 > 1e-12 else 0.0
+        if atk30 > 1e-12:
+            j += 0.5 * abs(math.log(h30 / atk30))
+        return j
     o = attack
     best_sc, best_o = None, attack
     wlen = int(0.25 * sr)
     jf0 = min(int(0.03 * sr), attack)
     r_atk = _srms(x[attack - wlen:attack])
-    for cand in range(jf0, min(attack, len(x) - loop_len) + 1, 80):
+    atk30 = _srms(x[attack - jf0:attack])
+    lo_cand = max(jf0, attack // 2)
+    hi_cand = min(attack + int(1.0 * sr), len(x) - loop_len)
+    for cand in range(lo_cand, hi_cand + 1, 80):
         rs, re_ = _srms(x[cand:cand + wlen]), _srms(x[cand + loop_len - wlen:cand + loop_len])
         if rs < 1e-9 or re_ < 1e-9:
             continue
-        seam = abs(x[cand + loop_len - 1] - x[cand]) / rs
+        den = r_atk if r_atk > 1e-9 else rs   # constant normaliser: no reward for loud transient starts
+        seam = abs(x[cand + loop_len - 1] - x[cand]) / den
         lev = abs(math.log(re_ / rs))
-        coh = _coh(cand + loop_len - jf0, cand - jf0, jf0) / rs
+        coh = _coh(cand + loop_len - jf0, cand - jf0, jf0) / den
         jlev = abs(math.log(rs / r_atk)) if (cand < attack and r_atk > 1e-9) else 0.0
-        jcoh = (_coh(attack - jf0, cand - jf0, jf0) / rs) if cand < attack else 0.0
-        sc = 0.3 * seam + coh + 0.7 * lev + 0.7 * jlev + 0.7 * jcoh
+        jcoh = (_coh(attack - jf0, cand - jf0, jf0) / den) if cand < attack else 0.0
+        sc = 0.3 * seam + coh + 0.7 * lev + 0.7 * jlev + 0.7 * jcoh + _leak(cand) + _jhead(cand)
         if best_sc is None or sc < best_sc:
             best_sc, best_o = sc, cand
     # conservative: only move if clearly better than plain continuous (o == attack)
@@ -323,16 +343,72 @@ def pack_mellotron(x, sr, force_loop=False):
         rs, re_ = _srms(x[attack:attack + wlen]), _srms(x[attack + loop_len - wlen:attack + loop_len])
         base_sc = None
         if rs > 1e-9 and re_ > 1e-9:
-            base_sc = (0.3 * abs(x[attack + loop_len - 1] - x[attack]) / rs
-                       + _coh(attack + loop_len - jf0, attack - jf0, jf0) / rs
-                       + 0.7 * abs(math.log(re_ / rs)))
+            den = r_atk if r_atk > 1e-9 else rs
+            base_sc = (0.3 * abs(x[attack + loop_len - 1] - x[attack]) / den
+                       + _coh(attack + loop_len - jf0, attack - jf0, jf0) / den
+                       + 0.7 * abs(math.log(re_ / rs)) + _leak(attack) + _jhead(attack))
         if base_sc is None or best_sc > 0.7 * base_sc:
             best_o = attack
+    # Stage B (as FMtron): per-sample refinement of (o, xf) by direct morph simulation
+    def _sim(o_c, xf_c):
+        jf_c = min(xf_c, attack, o_c)
+        win = min(2000, attack - jf_c)
+        if win < 160 or jf_c < 8 or o_c + loop_len > len(x):
+            return None
+        W = list(x[attack - jf_c - win:attack])
+        for i in range(jf_c):
+            t = (i + 1) / jf_c
+            a = math.cos(t * math.pi * 0.5); b = math.sin(t * math.pi * 0.5)
+            W[win + i] = W[win + i] * a + x[o_c - jf_c + i] * b
+        W += x[o_c:o_c + win]
+        ls_i = win + jf_c
+        pred = (W[win + jf_c - xf_c:win + jf_c] if xf_c <= jf_c
+                else list(x[attack - (xf_c - jf_c):attack - jf_c]) + W[win:win + jf_c])
+        S = list(x[o_c + loop_len - xf_c - win:o_c + loop_len])
+        for i in range(xf_c):
+            t = (i + 1) / xf_c
+            a = math.cos(t * math.pi * 0.5); b = math.sin(t * math.pi * 0.5)
+            S[win + i] = S[win + i] * a + pred[i] * b
+        S += x[o_c:o_c + win]
+        le_i = win + xf_c - 1
+        def _med(arr, c):
+            st = sorted(abs(arr[i + 1] - arr[i]) for i in range(max(0, c - 800), min(len(arr) - 1, c + 800)))
+            return st[len(st) // 2] if st else 1.0
+        def _dip(arr, a0, a1, r0, r1):
+            ref = min(r0, r1)
+            if ref <= 1e-12:
+                return 1.0
+            w = min(160, max(8, (a1 - a0) // 2))
+            vals = [_srms(arr[s:s + w]) for s in range(a0, a1 - w + 1, max(8, w // 2))]
+            return min(1.0, (min(vals) if vals else ref) / ref)
+        seam_step = abs(S[le_i + 1] - S[le_i]) / max(1e-9, _med(S, le_i))
+        junc_step = abs(W[ls_i] - W[ls_i - 1]) / max(1e-9, _med(W, ls_i))
+        d_seam = _dip(S, win, win + xf_c, _srms(S[:win]), _srms(S[le_i + 1:le_i + 1 + win]))
+        d_junc = _dip(W, win, ls_i, _srms(W[:win]), _srms(W[ls_i:ls_i + win]))
+        head30 = _srms(W[ls_i:ls_i + jf0]); pre30 = _srms(W[ls_i - jf0:ls_i]); end30 = _srms(S[le_i - jf0 + 1:le_i + 1])
+        jl = abs(math.log(head30 / pre30)) if head30 > 1e-12 and pre30 > 1e-12 else 0.0
+        wl = abs(math.log(head30 / end30)) if head30 > 1e-12 and end30 > 1e-12 else 0.0
+        return seam_step + junc_step + 3.0 * (1.0 - d_seam) + 3.0 * (1.0 - d_junc) + 0.7 * jl + 0.7 * wl + 0.5 * _leak(o_c)
+    xf_def = xf
+    base_sim = _sim(attack, xf_def)
+    cand_o = sorted(set(range(max(lo_cand, best_o - 80), min(hi_cand, best_o + 80) + 1, 8)) | {best_o, attack})
+    xf_set = sorted(set([max(8, int(s * sr)) for s in (0.010, 0.020, 0.030, 0.060, 0.100)] + [xf_def]))
+    sim_best, sim_pair = None, (best_o, xf_def)
+    for o_c in cand_o:
+        for xf_c in xf_set:
+            sc = _sim(o_c, xf_c)
+            if sc is not None and (sim_best is None or sc < sim_best):
+                sim_best, sim_pair = sc, (o_c, xf_c)
+    if sim_best is not None and base_sim is not None and sim_best < 0.9 * base_sim:
+        best_o, xf = sim_pair
     o = best_o
+    if os.environ.get("FMTRON_PACK_DEBUG"):
+        print(f"pack: sr={sr} len={len(x)} attack={attack} o={o} loop_len={loop_len} xf={xf}")
     y = list(x[:attack]) + list(x[o:o + loop_len])
-    if o < attack:
-        # aligned junction: morph attack tail into x[o-jf:o] (loop head's natural predecessor)
-        jf = min(int(0.03 * sr), xf, attack, o)
+    if o != attack:
+        # aligned junction: morph attack tail into x[o-jf:o] (loop head's natural predecessor);
+        # also for o > attack (loop head from later in the file)
+        jf = min(xf, attack, o)   # junction follows the per-sample crossover length (stage B)
         for i in range(jf):
             t = (i + 1) / jf
             a = math.cos(t * math.pi * 0.5)
