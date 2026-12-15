@@ -22,6 +22,7 @@ Sources (override the root with FMTRON_CC0; every source is CC0-1.0, see ../CLEA
 import math
 import os
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -45,6 +46,19 @@ def _vel_rank(name):
         if tok in n:
             return i
     return 99
+
+
+def _note_any(stem):
+    """Note number from a file name, uppercase (sampleio) or lowercase (Karoryfer-style names)."""
+    n = sio.note_from_name(stem, -1)
+    if n >= 0:
+        return n
+    m = re.search(r"(?<![A-Za-z])([a-g])([#b]?)(-?\d)(?!\d)", stem)
+    if not m:
+        return -1
+    pc = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}[m.group(1)]
+    pc += 1 if m.group(2) == "#" else -1 if m.group(2) == "b" else 0
+    return max(0, min(127, (int(m.group(3)) + 1) * 12 + pc))
 
 
 # (source folder under CC0, display name, file-name exclude) – the same 24 CC0 instruments as FMtron's editor catalog
@@ -73,6 +87,14 @@ CATALOG = [
     (f"{VC}/Chordophones/Zithers/Psaltery, Bowed and Plucked/LongBow", "PSALTERY", ""),
     (f"{VC}/Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow", "GLASSES", ""),
     (f"{VC}/Idiophones/Plucked Idiophones/Kalimba, Kenya", "KALIMBA", ""),
+    # extra/ single-recording CC0 sources (see ../CLEARED_BANKS.md); 5-tuples: (rel, name, excl, include, max_roots)
+    ("extra/vibraphone-bowed", "VIBES", "", "", 5),
+    ("extra/harmonium", "HARMONIUM", "", "", 1),
+    ("extra/duduk", "DUDUK", "", "", 1),
+    ("extra/choir", "CHOIR", "", "", 1),
+    ("extra/bear-sax/Bear_Sax/Samples", "BARI SAX", "", "looped", 5),
+    ("extra/erhu/Samples/sus", "ERHU", "", "", 5),
+    ("extra/hang-full", "HANG", "", "", 5),
 ]
 
 MELLO_RATE = 16000
@@ -155,7 +177,44 @@ KIT_FOUND = [  # found / metal
     (14, 63, f"{VS}/Percussion/Sleighbells_Hit_v1_rr2_Mid.wav", "SPLASH", -7.0),
     (15, 56, f"{VS}/Percussion/gongscrape_mf.wav", "CRASH 2", -7.0),
 ]
-KITS = [("DRUMS", DRUM_LANES), ("ETHNIC", KIT_ETHNIC), ("ORCHESTRAL", KIT_ORCHESTRAL), ("FOUND", KIT_FOUND)]
+KIT_GHANA = [  # Karoryfer Gogodze Phu Vol I: Ghanaian bobobo drums
+    (0, 36, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_bass_vl3_rr1.wav", "KICK", -1.0),
+    (1, 35, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_bass_vl2_rr1.wav", "KICK 2", -2.0),
+    (2, 38, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_s_vl3_rr1.wav", "SNARE", -1.0),
+    (3, 39, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_s_vl2_rr1.wav", "FLAM", -2.0),
+    (4, 42, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl2_rr1.wav", "HAT", -9.0),
+    (5, 46, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_l_vl2_rr1.wav", "OPEN HAT", -9.0),
+    (6, 44, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_l_vl3_rr1.wav", "SNR LONG", -3.0),
+    (7, 37, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl1_rr1.wav", "RIM", -4.0),
+    (8, 40, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl3_rr1.wav", "SNR SHT", -3.0),
+    (9, 43, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_l_vl3_rr2.wav", "TOM 1", -4.0),
+    (10, 48, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_bass_vl3_rr2.wav", "TOM 2", -4.0),
+    (11, 49, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_l_vl3_rr1.wav", "CRASH", -7.0),
+    (12, 51, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_l_vl2_rr1.wav", "RIDE", -9.0),
+    (13, 70, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl3_rr2.wav", "RIDE EDGE", -9.0),
+    (14, 63, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl1_rr2.wav", "SPLASH", -7.0),
+    (15, 56, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_bass_vl2_rr2.wav", "CRASH 2", -7.0),
+]
+KIT_RUSTY = [  # Karoryfer Big Rusty Drums: lane picks decoded to extra/rusty-lanes/
+    (0, 36, "extra/rusty-lanes/lane00.wav", "KICK", -1.0),
+    (1, 35, "extra/rusty-lanes/lane01.wav", "KICK 2", -1.0),
+    (2, 38, "extra/rusty-lanes/lane02.wav", "SNARE", -1.0),
+    (3, 39, "extra/rusty-lanes/lane03.wav", "FLAM", -2.0),
+    (4, 42, "extra/rusty-lanes/lane04.wav", "HAT", -9.0),
+    (5, 46, "extra/rusty-lanes/lane05.wav", "OPEN HAT", -9.0),
+    (6, 44, "extra/rusty-lanes/lane06.wav", "SNR LONG", -3.0),
+    (7, 37, "extra/rusty-lanes/lane07.wav", "RIM", -4.0),
+    (8, 40, "extra/rusty-lanes/lane08.wav", "SNR SHT", -3.0),
+    (9, 43, "extra/rusty-lanes/lane09.wav", "TOM 1", -4.0),
+    (10, 48, "extra/rusty-lanes/lane10.wav", "TOM 2", -4.0),
+    (11, 49, "extra/rusty-lanes/lane11.wav", "CRASH", -7.0),
+    (12, 51, "extra/rusty-lanes/lane12.wav", "RIDE", -9.0),
+    (13, 70, "extra/rusty-lanes/lane13.wav", "RIDE EDGE", -9.0),
+    (14, 63, "extra/rusty-lanes/lane14.wav", "SPLASH", -7.0),
+    (15, 56, "extra/rusty-lanes/lane15.wav", "CRASH 2", -7.0),
+]
+KITS = [("DRUMS", DRUM_LANES), ("ETHNIC", KIT_ETHNIC), ("ORCHESTRAL", KIT_ORCHESTRAL), ("FOUND", KIT_FOUND),
+        ("GHANA", KIT_GHANA), ("RUSTY", KIT_RUSTY)]
 
 
 def trim(x, sr, rel=0.02, pre_s=0.006, tail_s=0.04):
@@ -300,12 +359,14 @@ class Bank:
                                looped=bool(loop), pred=st[0], idx=st[1]))
         return len(self.zones) - 1
 
-    def add_instrument(self, rel, name, excl=""):
+    def add_instrument(self, rel, name, excl="", include="", max_roots=7):
         by_note = {}                       # note -> (velocity rank key, path): the best take per note
         for p in (CC0 / rel).rglob("*.wav"):
+            if include and include not in p.name:
+                continue
             if excl and excl in p.name:
                 continue
-            note = sio.note_from_name(p.stem, default=-1)
+            note = _note_any(p.stem)
             if note < 0:
                 continue
             key = (_vel_rank(p.name), str(p))
@@ -314,8 +375,8 @@ class Bank:
         notes = sorted(by_note)
         if not notes:
             raise SystemExit(f"no note wavs in {CC0 / rel}")
-        if len(notes) > 1:                 # up to 7 roots, evenly spaced across the recorded range
-            idxs = sorted(set(round(i * (len(notes) - 1) / 6) for i in range(7)))
+        if len(notes) > 1:                 # up to max_roots roots, evenly spaced across the recorded range
+            idxs = sorted(set(round(i * (len(notes) - 1) / (max_roots - 1)) for i in range(max_roots)))
         else:
             idxs = [0]
         roots = [(notes[i], by_note[notes[i]][1]) for i in idxs]
@@ -398,8 +459,10 @@ class Bank:
 def main():
     bank = Bank()
     total_roots = 0
-    for rel, name, excl in CATALOG:
-        roots = bank.add_instrument(rel, name, excl)
+    for entry in CATALOG:
+        rel, name, excl = entry[:3]
+        include, maxr = (list(entry[3:5]) + ["", 7])[:2]
+        roots = bank.add_instrument(rel, name, excl, include, maxr)
         total_roots += len(roots)
         print(f"{name:12} roots {[n for n, _ in roots]}")
     for kit_name, lanes in KITS:

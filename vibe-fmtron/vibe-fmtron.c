@@ -60,7 +60,7 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
        P_WOW1, P_WOW2, P_WOW3, P_WOW4, P_WOW5,                /* per tape-track wow (slow pitch wander) */
        P_FLUT1, P_FLUT2, P_FLUT3, P_FLUT4, P_FLUT5,            /* per tape-track flutter (fast pitch wobble) */
        P_WEAR1, P_WEAR2, P_WEAR3, P_WEAR4, P_WEAR5,            /* per tape-track wear (dropouts, jitter, crackle) */
-       P_DRUMKIT,                                              /* drum kit: 0 TAPE, 1 ETHNIC, 2 ORCHESTRAL, 3 FOUND */
+       P_DRUMKIT,                                              /* drum kit: TAPE / ETHNIC / ORCHESTRAL / FOUND / GHANA / RUSTY */
        P_COUNT };
 #define PENVA(t) (P_ENVA1 + (t))   /* per tape-track ENV/ARP/filter/sends, t=0..4 (sends/mix t=0..5 incl. drums) */
 #define PENVD(t) (P_ENVD1 + (t))
@@ -89,8 +89,8 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
 #define PWEAR(t) (P_WEAR1 + (t))
 static const char *const MOTOR_MODES[3] = { "KEY", "AFTER", "FREE" };
 static const char *const SPEED_MODES[3] = { "1/2", "1X", "2X" };
-static const char *const DRUMKIT_MODES[4] = { "TAPE", "ETHNIC", "ORCHESTRAL", "FOUND" };
-static const char *INST_CHOICES[32];                /* filled from VB_INSTS in vibe_on_init (24 CC0 instruments) */
+static const char *const DRUMKIT_MODES[6] = { "TAPE", "ETHNIC", "ORCHESTRAL", "FOUND", "GHANA", "RUSTY" };
+static const char *INST_CHOICES[32];                /* filled from VB_INSTS in vibe_on_init (31 CC0 instruments) */
 static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument choices point at VB_INSTS names */
   { "master",  "Master",        0.0f, 1.0f,   0.8f,  "",   0, 0 },
   { "bpm",     "Tempo",         40.0f, 240.0f, 112.0f, "bpm", 0, 0 },
@@ -101,11 +101,11 @@ static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument c
   { "brk_motor",  "Motor wander",    0.0f, 1.0f, 0.0f, "", 0, 0 },
   { "motor_mode", "Motor mode",  0.0f, 2.0f,   0.0f,  "",   3, MOTOR_MODES },
   { "hiss",    "Tape hiss",     0.0f, 1.0f,   0.0f, "",  0, 0 },
-  { "instrument", "T1 Instrument", 0.0f, 23.0f, 0.0f, "", 24, 0 },
-  { "inst_t2", "T2 Instrument", 0.0f, 23.0f, 15.0f, "", 24, 0 },
-  { "inst_t3", "T3 Instrument", 0.0f, 23.0f, 7.0f,  "", 24, 0 },
-  { "inst_t4", "T4 Instrument", 0.0f, 23.0f, 12.0f, "", 24, 0 },
-  { "inst_t5", "T5 Instrument", 0.0f, 23.0f, 2.0f,  "", 24, 0 },
+  { "instrument", "T1 Instrument", 0.0f, 30.0f, 0.0f, "", 31, 0 },
+  { "inst_t2", "T2 Instrument", 0.0f, 30.0f, 15.0f, "", 31, 0 },
+  { "inst_t3", "T3 Instrument", 0.0f, 30.0f, 7.0f,  "", 31, 0 },
+  { "inst_t4", "T4 Instrument", 0.0f, 30.0f, 12.0f, "", 31, 0 },
+  { "inst_t5", "T5 Instrument", 0.0f, 30.0f, 2.0f,  "", 31, 0 },
   { "speed_t1", "T1 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
   { "speed_t2", "T2 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
   { "speed_t3", "T3 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
@@ -275,7 +275,7 @@ static void build_params(void)
     xcopy(id, "wear_t", 20); id[6] = tc; id[7] = 0;
     xcopy(nm + L, " Wear", 28 - L); xadd(PWEAR(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
   }
-  xadd(P_DRUMKIT, "drum_kit", "Drum Kit", "DRUMS · KIT", 0.0f, 3.0f, 0.0f, "", 4, DRUMKIT_MODES);
+  xadd(P_DRUMKIT, "drum_kit", "Drum Kit", "DRUMS · KIT", 0.0f, 5.0f, 0.0f, "", 6, DRUMKIT_MODES);
 }
 static volatile uint32_t param_req = 1;             /* control flow counts up; audio compares */
 static float mir_brk[4], mir_glob[3], mir_mix;       /* FOCUS/click mirrors: vf_value edits these, VF_CHANGED writes the parameter */
