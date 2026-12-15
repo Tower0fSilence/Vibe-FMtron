@@ -418,6 +418,16 @@ def pack_mellotron(x, sr, force_loop=False):
             w = min(160, max(8, (a1 - a0) // 2))
             vals = [_srms(arr[s:s + w]) for s in range(a0, a1 - w + 1, max(8, w // 2))]
             return min(1.0, (min(vals) if vals else ref) / ref)
+        def _pcorr(a0, b0, n):
+            ma = sum(x[a0:a0 + n]) / n; mb = sum(x[b0:b0 + n]) / n
+            num = sum((x[a0 + i] - ma) * (x[b0 + i] - mb) for i in range(n))
+            da = math.sqrt(sum((x[a0 + i] - ma) ** 2 for i in range(n)))
+            db = math.sqrt(sum((x[b0 + i] - mb) ** 2 for i in range(n)))
+            return num / (da * db) if da > 1e-12 and db > 1e-12 else 0.0
+        # smear penalty (as FMtron): blending uncorrelated copies reads as delay-echo
+        cs = _pcorr(o_c + loop_len - xf_c, o_c - xf_c, xf_c)
+        cj = _pcorr(attack - jf_c, o_c - jf_c, jf_c)
+        smear = 2.0 * (1.0 - cs) * (xf_c / (0.03 * sr)) + 1.5 * (1.0 - cj) * (jf_c / (0.03 * sr))
         seam_step = abs(S[le_i + 1] - S[le_i]) / max(1e-9, _med(S, le_i))
         junc_step = abs(W[ls_i] - W[ls_i - 1]) / max(1e-9, _med(W, ls_i))
         d_seam = _dip(S, win, win + xf_c, _srms(S[:win]), _srms(S[le_i + 1:le_i + 1 + win]))
@@ -425,11 +435,11 @@ def pack_mellotron(x, sr, force_loop=False):
         head30 = _srms(W[ls_i:ls_i + jf0]); end30 = _srms(S[le_i - jf0 + 1:le_i + 1])
         jl = abs(math.log(head30 / atk30)) if head30 > 1e-12 and atk30 > 1e-12 else 0.0
         wl = abs(math.log(head30 / end30)) if head30 > 1e-12 and end30 > 1e-12 else 0.0
-        return seam_step + junc_step + 3.0 * (1.0 - d_seam) + 3.0 * (1.0 - d_junc) + 2.5 * jl + 1.5 * wl + 0.5 * _leak(o_c)
+        return seam_step + junc_step + 3.0 * (1.0 - d_seam) + 3.0 * (1.0 - d_junc) + 2.5 * jl + 1.5 * wl + 0.5 * _leak(o_c) + smear
     xf_def = xf
     base_sim = _sim(attack, xf_def)
-    cand_o = sorted(set(range(max(lo_cand, best_o - 80), min(hi_cand, best_o + 80) + 1, 8)) | {best_o, attack})
-    xf_set = sorted(set([max(8, int(s * sr)) for s in (0.010, 0.020, 0.030)] + [xf_def]))   # crossover cap 30 ms (as FMtron; xf_def kept for hiss)
+    cand_o = sorted(set(range(max(lo_cand, best_o - 80), min(hi_cand, best_o + 80) + 1, 4)) | {best_o, attack})
+    xf_set = sorted(set([max(8, int(s * sr)) for s in (0.003, 0.006, 0.010, 0.020, 0.030)] + [xf_def]))   # crossover 3..30 ms, coherence-chosen (as FMtron; xf_def kept for hiss)
     sim_best, sim_pair = None, (best_o, xf_def)
     for o_c in cand_o:
         for xf_c in xf_set:
