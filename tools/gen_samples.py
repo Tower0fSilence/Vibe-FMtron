@@ -306,11 +306,18 @@ def _mean_sq(x):
 
 def envelope_decays(x, sr):
     a, b, c, d = int(0.45 * sr), int(0.75 * sr), int(1.15 * sr), int(1.45 * sr)
-    if len(x) < d:
-        return False
-    early = math.sqrt(_mean_sq(x[a:b]))
-    late = math.sqrt(_mean_sq(x[c:d]))
-    return early > 1e-9 and late < 0.35 * early
+    def _r(v):
+        return math.sqrt(_mean_sq(v))
+    if len(x) >= d:
+        early = _r(x[a:b]); late = _r(x[c:d])
+        return early > 1e-9 and late < 0.35 * early
+    if len(x) >= int(1.0 * sr):
+        early = _r(x[a:b]); late = _r(x[int(0.85 * sr):])
+        return early > 1e-9 and late < 0.35 * early
+    if len(x) >= int(0.2 * sr):   # short hit: head vs tail level (never loop a hit pattern)
+        early = _r(x[:len(x) // 3]); late = _r(x[-len(x) // 5:])
+        return early > 1e-9 and late < 0.35 * early
+    return False
 
 
 def pack_mellotron(x, sr, force_loop=False):
@@ -461,7 +468,11 @@ def pack_mellotron(x, sr, force_loop=False):
             cont = 0.5
         # spectral-flux proxy (as FMtron): timbre jump spread over the morph duration
         flux = 2.0 * cont * (480.0 / xf_c)
-        return seam_step + 3.0 * (1.0 - d_seam) + 1.5 * wl + 2.0 * (1.0 - cs) * (xf_c / (0.03 * sr)) + 6.0 * cont + flux
+        # pre-rise penalty (as FMtron): morph forcing level up into the seam
+        rise_ref = _srms(S[win - 1600:win - 480]) if win >= 1600 else _srms(S[:win])
+        rise_last = _srms(S[le_i - 159:le_i + 1])
+        rise = max(0.0, math.log(rise_last / rise_ref)) if rise_ref > 1e-12 and rise_last > 1e-12 else 0.0
+        return seam_step + 3.0 * (1.0 - d_seam) + 1.5 * wl + 2.0 * (1.0 - cs) * (xf_c / (0.03 * sr)) + 6.0 * cont + flux + 2.0 * rise
     def _total(o_c, xf_c, jf_c):
         j = _junc(o_c, jf_c); s = _seam(o_c, xf_c)
         if j is None or s is None:
@@ -520,7 +531,7 @@ def pack_mellotron(x, sr, force_loop=False):
     if os.environ.get("FMTRON_PACK_DEBUG"):
         print(f"pack-sim: stageA o={best_o} base_sim={base_sim} sim_best={sim_best} pair={sim_pair} refined={refined}")
     jf_chosen = jf_def
-    if sim_best is not None and base_sim is not None and sim_best < 0.9 * base_sim:
+    if sim_best is not None and base_sim is not None and sim_best < 0.8 * base_sim:
         best_o, xf, jf_chosen = sim_pair
     o = best_o
     if os.environ.get("FMTRON_PACK_DEBUG"):
