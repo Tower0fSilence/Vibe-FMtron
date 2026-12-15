@@ -1950,14 +1950,13 @@ static void knob_dial(float cx, float cy, float r, float v, const char *label, c
 }
 static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer, OberVave-style dials + pills */
 {
-  char buf[16];
   vg_clear(0x0B0A10);
   page_header("PLAY");
   {                                             /* the selected track's instrument strip: tap < > to change the sound you play */
     int t = sel_trk < 5 ? sel_trk : 0;
     vg_round(12, 70, 456, 26, 8, 0x141126);
     vg_text("<", 30, 75, VG_BOLD, ICE, VG_CENTER);
-    vg_text(sel_trk < 5 ? VB_INSTS[inst_of_track(t)].name : "CASSETTE DRUMS", 230, 73, VG_BIG, ICE, VG_CENTER);
+    vg_text(sel_trk < 5 ? VB_INSTS[inst_of_track(t)].name : "DRUMS", 230, 73, VG_BIG, ICE, VG_CENTER);
     vg_text(">", 450, 75, VG_BOLD, ICE, VG_CENTER);
     if (sel_trk < 5)
       vg_text(SPEED_MODES[(int)(vibe_param_get(PSPD(t)) + 0.5f)], 428, 78, VG_SMALL, MUTED, VG_RIGHT);

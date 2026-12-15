@@ -22,7 +22,6 @@ Sources (override the root with FMTRON_CC0; every source is CC0-1.0, see ../CLEA
 import math
 import os
 import random
-import re
 import sys
 from pathlib import Path
 
@@ -76,7 +75,6 @@ CATALOG = [
     (f"{VC}/Idiophones/Plucked Idiophones/Kalimba, Kenya", "KALIMBA", ""),
 ]
 
-ROOT_STEP = 6            # (kept for the header comment) roots are up to 7 per instrument, evenly spaced: the .wasm stays under the 4 MB limit
 MELLO_RATE = 16000
 MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = 0.50, 2.00, 0.250, 2.80
 MELLO_PEAK, MELLO_RMS = 30000, 0.085
