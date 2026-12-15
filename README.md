@@ -14,7 +14,7 @@ vendored under `sdk/`).
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/cheat.html"><b>Cheat sheet</b></a> ·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/emulator.html"><b>Emulator</b></a> ·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/editor.html"><b>Editor &amp; Installer</b></a> ·
-<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.12.1"><b>Download v0.12.1</b></a>
+<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.13.0"><b>Download v0.13.0</b></a>
 </p>
 
 ## Vibe FM additions
@@ -104,9 +104,13 @@ does what its caption says.
 Sample sources (converted and processed at build time). Every sample in the bank
 is **CC0 1.0** — free for any use, no attribution required:
 
-- **Instruments and drums** — **VSCO 2 CE** and **VCSL** by **Versilian Studios**
-  (CC0-1.0 orchestral/world sample libraries), multisampled roots processed
-  through the tape character chain
+- **Instruments and drums** — **VSCO 2 CE** (16) and **VCSL** (7, incl. the bowed
+  vibraphone from VCSL raw files) by **Versilian Studios**, multisampled roots
+  processed through the tape character chain
+- **Karoryfer Samples (CC0)** — Bear Sax baritone saxophone, erhu; drum kits
+  Gogodze I (GHANA) and Big Rusty (RUSTY)
+- **FreePats (CC0)** — distorted electric guitar, hang
+- **Individual CC0 singles via Freesound** — harmonium, duduk, choir, tanpura, conch
 - **Tape hiss** — CC0 by **stecman** (Freesound 375984)
 
 The generated bank (`vibe-fmtron/samples_data.h`) is
@@ -114,7 +118,7 @@ The generated bank (`vibe-fmtron/samples_data.h`) is
 `tools/gen_samples.py` and not committed to this repo; the released `.wasm`
 embeds loops derived from those samples.
 
-> Samples are CC0 (VSCO 2 CE + VCSL, Versilian Studios; hiss CC0 by stecman).
+> Samples are CC0 (Versilian VSCO 2 CE/VCSL; Karoryfer; FreePats; Freesound CC0 singles; hiss by stecman) — full list above.
 
 ## Building
 

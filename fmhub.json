@@ -7,5 +7,5 @@
   "cheat": "https://tower0fsilence.github.io/Vibe-FMtron/cheat.html",
   "image": "docs/card.png",
   "color": "#A8D8EA",
-  "sounds": "CC0: all instruments and drums are CC0 1.0 (VSCO 2 CE + VCSL by Versilian Studios; Karoryfer Samples; FreePats; individual CC0 recordings - full list in CLEARED_BANKS.md). Tape hiss CC0 by stecman (Freesound 375984)."
+  "sounds": "CC0 1.0 throughout. Instruments: VSCO 2 CE (16) + VCSL (7) by Versilian Studios, incl. bowed vibraphone from VCSL raw files; Karoryfer CC0 (Bear Sax baritone sax, erhu); FreePats CC0 (distorted electric guitar, hang); individual CC0 singles via Freesound (harmonium, duduk, choir, tanpura, conch). Drums: VSCO/VCSL kits TAPE/ETHNIC/ORCHESTRAL/FOUND, Karoryfer Gogodze I (GHANA), Karoryfer Big Rusty (RUSTY). Tape hiss: stecman CC0 (Freesound 375984). Full inventory in CLEARED_BANKS.md."
 }

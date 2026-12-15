@@ -296,7 +296,7 @@ typedef struct {
   const vd_svf_c *chp, *clp;   /* filter coefficients in use (track, or this note's lock override) */
   vd_svf_c own_lp;             /* a lock's LP override coefficients */
   float lfo_phase;             /* per-track LFO phase (turns) */
-  float wow_phase, flut_phase; /* per-track tape-character phases (turns, random start per voice) */
+  float wow_phase, wow2_phase, flut_phase; /* per-track tape-character phases (turns, random start per voice) */
   float wear_jit;              /* smoothed random pitch jitter (wear) */
   int trk;                     /* mixer track: 0..4 tape, 5 drums */
   int src;                     /* 0 = live keys, 1 = sequencer, 2 = ARP */
@@ -392,6 +392,7 @@ static vd_svf brk_f[2];        /* the Broken filter, per channel (post-voice, pr
 static vd_svf_c brk_c;
 static vd_noise nz;            /* hiss + crackle source */
 static float hiss_lp, pop_env, dip_env;   /* tape hiss smoothing, crackle pop, muffle dip */
+static float tp_hpx[2], tp_hpy[2], tp_lp[2];   /* master tape output chain states (per channel) */
 static float motor_slew;       /* per-sample smoothing coefficient for the wander */
 /* FREE mode: one global Chua wander, always evolving */
 static float gx, gy, gz, gout;
@@ -514,7 +515,7 @@ static void voice_start(int pick, const vb_zone_t *z, float rate0, float vel, in
   if (filt_hz > 0.0f) { vd_svf_set(&v->own_lp, filt_hz, 0.7f, SR); v->clp = &v->own_lp; }   /* a lock's filter override */
   else v->clp = &a_flp[trk];
   v->lfo_phase = 0.0f;
-  v->wow_phase = rnd01(); v->flut_phase = rnd01(); v->wear_jit = 0.0f;   /* each key is its own transport */
+  v->wow_phase = rnd01(); v->wow2_phase = rnd01(); v->flut_phase = rnd01(); v->wear_jit = 0.0f;   /* each key is its own transport */
   v->cx = 0.7f; v->cy = 0.0f; v->cz = 0.0f; v->seeded = 0;
   v->motor_hold = (rnd01() * 2.0f - 1.0f);                  /* KEY mode draws its random speed now */
   v->motor_cur = (a_motmode == 0) ? v->motor_hold : 0.0f;
@@ -531,6 +532,13 @@ static int start_tape(int note, float vel, int inst, float speed, int trk, int s
   }
   int pick = voice_pick();
   float rate0 = (float)z->sr / SR * vd_exp2((float)(note - z->root) / 12.0f) * speed;
+  { /* per-tape variation: every key's tape was recorded and tracked separately, so each note
+       sits a few cents and a fraction of a dB off its neighbours (deterministic per note+zone:
+       the same tape gives the same offset on every press) */
+    uint32_t h = (uint32_t)note * 2654435761u ^ (uint32_t)(z - VB_ZONES) * 40503u;
+    rate0 *= vd_exp2((((float)(h & 7u)) - 3.5f) * 1.5f / 1200.0f);    /* tuning: -5.25 .. +5.25 cents */
+    vel *= 0.97f + 0.06f * (float)((h >> 8) & 7u) / 7.0f;              /* level: -3% .. +3% */
+  }
   /* the Sloop ENV layer: per-track ADSR (drums keep their fixed short env in start_drum) */
   voice_start(pick, z, rate0, vel, note, trk, src,
               a_env[trk][0], a_env[trk][1], a_env[trk][2], a_env[trk][3], filt_hz);
@@ -1540,11 +1548,20 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
   if (thr_brk) drive *= 3.0f;                        /* punch-in throws (FX page / DATA push) */
   float revmix_eff = thr_rev ? 1.0f : a_revmix;
   float dlymix_eff = thr_dly ? 1.0f : a_dlymix;
+  /* tape output chain coefficients (the M400 reproduce spec: 50 Hz-12 kHz, modified NARTB) */
+  float tp_ahp = 1.0f / (1.0f + 282.7f / SR);          /* 45 Hz high-pass: rumble below the reproduce spec */
+  float tp_klp = 628.3f / (SR + 628.3f);               /* 100 Hz low-pass feeding the contour shelf below */
   const float attack_samp = 0.25f * SR;                 /* the tape attack (AFTER mode waits it out) */
   /* Motor at block rate: advance each Chua `frames` steps and smooth once per block (the 30 ms slew
    * makes block-rate pitch updates inaudible, and vd_exp2 once per voice per block is far cheaper). */
   if (a_motmode == 2) for (int n = 0; n < frames; n++) gout = chua_step(&gx, &gy, &gz);
   int any_active = 0;
+  /* motor sag (the CMC-10 era): one shared capstan slows under load, dipping every tape
+     voice flat together once more than ~5 tapes run (counted block-rate, applied below) */
+  float sag_cents = 0.0f;
+  { int nact = 0;
+    for (int i = 0; i < VOICES; i++) if (V[i].env.stage && V[i].trk < 5) nact++;
+    if (nact > 5) { sag_cents = -(float)(nact - 5) * 3.0f; if (sag_cents < -18.0f) sag_cents = -18.0f; } }
   {
     float slew_n = 1.0f;
     for (int n = 0; n < frames; n++) slew_n *= (1.0f - motor_slew);
@@ -1570,10 +1587,13 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
         v->lfo_phase += (float)frames * a_lfor[v->trk] / SR;
         if (v->lfo_phase >= 1.0f) v->lfo_phase -= 1.0f;
         cents += vd_sin(v->lfo_phase) * a_lfod[v->trk] * 200.0f;
-        if (a_wow[v->trk] > 0.001f) {                      /* tape character: wow (slow) */
+        if (a_wow[v->trk] > 0.001f) {                      /* tape character: wow (slow, two components: wander, not vibrato) */
           v->wow_phase += (float)frames * 0.45f / SR;
           if (v->wow_phase >= 1.0f) v->wow_phase -= 1.0f;
           cents += vd_sin(v->wow_phase) * a_wow[v->trk] * 60.0f;
+          v->wow2_phase += (float)frames * 0.31f / SR;
+          if (v->wow2_phase >= 1.0f) v->wow2_phase -= 1.0f;
+          cents += vd_sin(v->wow2_phase) * a_wow[v->trk] * 33.0f;
         }
         if (a_flut[v->trk] > 0.001f) {                     /* flutter (fast wobble) */
           v->flut_phase += (float)frames * 6.0f / SR;
@@ -1583,6 +1603,13 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
         if (a_wear[v->trk] > 0.001f) {                     /* wear: smoothed random pitch jitter */
           v->wear_jit += ((rnd01() * 2.0f - 1.0f) - v->wear_jit) * slew_n;
           cents += v->wear_jit * a_wear[v->trk] * 18.0f;
+        }
+        cents += sag_cents;                                /* shared-capstan motor sag (above) */
+        if (v->ipos < (int)v->z->ls) {                     /* tape ramp-up: a freshly engaged strip accelerates
+                                                              in a few ms, playing flat before it settles
+                                                              (-20 cents at the attack, 24 ms half-life) */
+          float age_samp = (float)(samp_ctr + frames - v->on_samp);
+          cents -= 20.0f * vd_exp2(-age_samp / (0.024f * SR));
         }
       }
       v->mfac = v->rate0 * vd_exp2(cents / 1200.0f);
@@ -1767,6 +1794,15 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
     xL = vd_tanh(xL * drive) * sat_gain + nz_amt + hv;      /* Broken saturation + noise + hiss */
     xR = vd_tanh(xR * drive) * sat_gain + nz_amt + hv;
     xL *= dip_gain; xR *= dip_gain;
+    /* tape output chain: 45 Hz high-pass + gentle low shelf (+1.5 dB under ~100 Hz, the head
+       contour effect), after the hiss/saturation (the head and preamp sat there), before the
+       master limiter */
+    tp_hpy[0] = tp_ahp * (tp_hpy[0] + xL - tp_hpx[0]); tp_hpx[0] = xL;
+    tp_hpy[1] = tp_ahp * (tp_hpy[1] + xR - tp_hpx[1]); tp_hpx[1] = xR;
+    tp_lp[0] += tp_klp * (tp_hpy[0] - tp_lp[0]);
+    tp_lp[1] += tp_klp * (tp_hpy[1] - tp_lp[1]);
+    xL = tp_hpy[0] + tp_lp[0] * 0.1875f;
+    xR = tp_hpy[1] + tp_lp[1] * 0.1875f;
     out_l[n] = vd_tanh(xL * a_master * 1.6f) * 0.85f;       /* master + gentle limiter */
     out_r[n] = vd_tanh(xR * a_master * 1.6f) * 0.85f;
   }
