@@ -67,7 +67,6 @@ CATALOG = [
     (f"{VS}/Woodwinds/Oboe/Sus", "OBOE", ""),
     (f"{VS}/Woodwinds/Clarinet/susLong", "CLARINET", ""),
     (f"{VS}/Woodwinds/Bassoon/sus", "BASSOON", ""),
-    (f"{VS}/Woodwinds/Piccolo/Sus", "PICCOLO", ""),
     (f"{VS}/Strings/Violin Section/susVib", "VIOLINS", ""),
     (f"{VS}/Strings/Viola Section/susvib", "VIOLAS", ""),
     (f"{VS}/Strings/Cello Section/susvib", "CELLOS", ""),
@@ -97,7 +96,6 @@ CATALOG = [
     ("extra/hang-full", "HANG", "", "", 5),
     ("extra/tanpura", "TANPURA", "", "", 1),
     ("extra/conch", "CONCH", "", "", 1),
-    ("extra/whirly", "WHIRLY", "", "", 1),
     ("extra/dist-guitar", "DIST GTR", "", "", 4),
 ]
 
@@ -145,24 +143,6 @@ KIT_ETHNIC = [  # world hand percussion
     (14, 63, f"{VC}/Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v2_rr1_Mid.wav", "SPLASH", -7.0),
     (15, 56, f"{VS}/Percussion/gongHit_mf.wav", "CRASH 2", -7.0),
 ]
-KIT_ORCHESTRAL = [  # concert percussion
-    (0, 36, f"{VS}/Percussion/BDrumNewhit_v3_rr1_Sum.wav", "KICK", -1.0),
-    (1, 35, f"{VS}/Percussion/bassdrum_rub2_v1.wav", "KICK 2", -3.0),
-    (2, 38, f"{VC}/Membranophones/Struck Membranophones/Snare Drum, Modern 1/Snare2_HitNS_v2_rr1_Mid.wav", "SNARE", -1.0),
-    (3, 39, f"{VS}/Percussion/Snare2-taps_v2_rr1_Sum.wav", "FLAM", -2.0),
-    (4, 42, f"{VS}/Percussion/Triangle3-HitM_v2_rr1_Sum.wav", "HAT", -9.0),
-    (5, 46, f"{VS}/Percussion/susCymb1-cresc-Median_v1.wav", "OPEN HAT", -9.0),
-    (6, 44, f"{VS}/Percussion/Snare2-rollSN_v3_rr1_Sum.wav", "SNR LONG", -3.0),
-    (7, 37, f"{VS}/Percussion/Claves1_Hit_v3_rr1_Sum.wav", "RIM", -4.0),
-    (8, 40, f"{VS}/Percussion/Snare2-taps_v1_rr1_Sum.wav", "SNR SHT", -3.0),
-    (9, 43, f"{VC}/Membranophones/Struck Membranophones/Timpani 1/Hit/Timpani1_Hit_v2_rr1_Sum.wav", "TOM 1", -4.0),
-    (10, 48, f"{VC}/Membranophones/Struck Membranophones/Timpani 2/Hit/Timpani1A_hit_v2_rr1_main.wav", "TOM 2", -4.0),
-    (11, 49, f"{VS}/Percussion/cymbal-crash1_mf_rr1.wav", "CRASH", -7.0),
-    (12, 51, f"{VS}/Percussion/susCymb1-bow-2.wav", "RIDE", -9.0),
-    (13, 70, f"{VS}/Percussion/susCymb1-hitstick_f_rr1.wav", "RIDE EDGE", -9.0),
-    (14, 63, f"{VS}/Percussion/Triangle6-Hit_v2_rr1_Sum.wav", "SPLASH", -7.0),
-    (15, 56, f"{VS}/Percussion/gongHit_fff.wav", "CRASH 2", -7.0),
-]
 KIT_FOUND = [  # found / metal
     (0, 36, f"{VS}/Percussion/BrakeDrum1_Hammer_v2_Sum.wav", "KICK", -1.0),
     (1, 35, f"{VS}/Percussion/LogDrumLo_MedM_v2_rr1_Sum.wav", "KICK 2", -2.0),
@@ -181,44 +161,7 @@ KIT_FOUND = [  # found / metal
     (14, 63, f"{VS}/Percussion/Sleighbells_Hit_v1_rr2_Mid.wav", "SPLASH", -7.0),
     (15, 56, f"{VS}/Percussion/gongscrape_mf.wav", "CRASH 2", -7.0),
 ]
-KIT_GHANA = [  # Karoryfer Gogodze Phu Vol I: Ghanaian bobobo drums
-    (0, 36, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_bass_vl3_rr1.wav", "KICK", -1.0),
-    (1, 35, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_bass_vl2_rr1.wav", "KICK 2", -2.0),
-    (2, 38, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_s_vl3_rr1.wav", "SNARE", -1.0),
-    (3, 39, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_s_vl2_rr1.wav", "FLAM", -2.0),
-    (4, 42, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl2_rr1.wav", "HAT", -9.0),
-    (5, 46, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_l_vl2_rr1.wav", "OPEN HAT", -9.0),
-    (6, 44, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_l_vl3_rr1.wav", "SNR LONG", -3.0),
-    (7, 37, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl1_rr1.wav", "RIM", -4.0),
-    (8, 40, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl3_rr1.wav", "SNR SHT", -3.0),
-    (9, 43, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_tenor_l_vl3_rr2.wav", "TOM 1", -4.0),
-    (10, 48, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_bass_vl3_rr2.wav", "TOM 2", -4.0),
-    (11, 49, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_l_vl3_rr1.wav", "CRASH", -7.0),
-    (12, 51, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_l_vl2_rr1.wav", "RIDE", -9.0),
-    (13, 70, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl3_rr2.wav", "RIDE EDGE", -9.0),
-    (14, 63, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_treble_s_vl1_rr2.wav", "SPLASH", -7.0),
-    (15, 56, "extra/gogodze1/Gogodze_Phu_vol_I/Samples/bobobo/bobobo_bass_vl2_rr2.wav", "CRASH 2", -7.0),
-]
-KIT_RUSTY = [  # Karoryfer Big Rusty Drums: lane picks decoded to extra/rusty-lanes/
-    (0, 36, "extra/rusty-lanes/lane00.wav", "KICK", -1.0),
-    (1, 35, "extra/rusty-lanes/lane01.wav", "KICK 2", -1.0),
-    (2, 38, "extra/rusty-lanes/lane02.wav", "SNARE", -1.0),
-    (3, 39, "extra/rusty-lanes/lane03.wav", "FLAM", -2.0),
-    (4, 42, "extra/rusty-lanes/lane04.wav", "HAT", -9.0),
-    (5, 46, "extra/rusty-lanes/lane05.wav", "OPEN HAT", -9.0),
-    (6, 44, "extra/rusty-lanes/lane06.wav", "SNR LONG", -3.0),
-    (7, 37, "extra/rusty-lanes/lane07.wav", "RIM", -4.0),
-    (8, 40, "extra/rusty-lanes/lane08.wav", "SNR SHT", -3.0),
-    (9, 43, "extra/rusty-lanes/lane09.wav", "TOM 1", -4.0),
-    (10, 48, "extra/rusty-lanes/lane10.wav", "TOM 2", -4.0),
-    (11, 49, "extra/rusty-lanes/lane11.wav", "CRASH", -7.0),
-    (12, 51, "extra/rusty-lanes/lane12.wav", "RIDE", -9.0),
-    (13, 70, "extra/rusty-lanes/lane13.wav", "RIDE EDGE", -9.0),
-    (14, 63, "extra/rusty-lanes/lane14.wav", "SPLASH", -7.0),
-    (15, 56, "extra/rusty-lanes/lane15.wav", "CRASH 2", -7.0),
-]
-KITS = [("DRUMS", DRUM_LANES), ("ETHNIC", KIT_ETHNIC), ("ORCHESTRAL", KIT_ORCHESTRAL), ("FOUND", KIT_FOUND),
-        ("GHANA", KIT_GHANA), ("RUSTY", KIT_RUSTY)]
+KITS = [("DRUMS", DRUM_LANES), ("ETHNIC", KIT_ETHNIC), ("FOUND", KIT_FOUND)]
 
 
 def trim(x, sr, rel=0.02, pre_s=0.006, tail_s=0.04):

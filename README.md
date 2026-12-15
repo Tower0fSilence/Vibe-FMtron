@@ -13,19 +13,18 @@ vendored under `sdk/`).
 <p align="center">
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/cheat.html"><b>Cheat sheet</b></a> ·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/emulator.html"><b>Emulator</b></a> ·
-<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.9.0"><b>Download v0.9.0</b></a>
+<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.10.0"><b>Download v0.10.0</b></a>
 </p>
 
 ## Vibe FM additions
 
 Everything below is only possible (or much better) on VIBE FM:
 
-- **All 35 CC0 instruments, multisampled** — up to 7 recorded roots each
+- **All 33 CC0 instruments, multisampled** — up to 7 recorded roots each
   (16 kHz IMA ADPCM, crossfaded loops; nearest root per key), where the FM-1
   squeezed in 12 single samples (its editor catalog carries all 72). Plus
-  **six switchable drum kits** — TAPE / ETHNIC (world hand percussion) /
-  ORCHESTRAL (timpani/concert) / FOUND (brake drum, anvil, log drum, ratchet) /
-  GHANA (bobobo drums) / RUSTY (Karoryfer Big Rusty kit) — via the `drum_kit`
+  **three switchable drum kits** — TAPE / ETHNIC (world hand percussion) /
+  FOUND (brake drum, anvil, log drum, ratchet) — via the `drum_kit`
   parameter (Editor dropdown, or INST/ENTER/strip with DRMS selected), a real
   tape-hiss loop, all generated into the `.wasm` (just under the 4 MB limit).
 - **Per-track tape character**: SAT / WOW / FLUT / WEAR per tape track (LFO page
