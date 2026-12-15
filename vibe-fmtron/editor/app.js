@@ -53,6 +53,9 @@
   instSel.addEventListener('change', () => vibe.set(instP().i, instSel.selectedIndex));
   for (const c of (P('motor_mode').choices || [])) { const o = document.createElement('option'); o.textContent = c; motorSel.appendChild(o); }
   motorSel.addEventListener('change', () => vibe.set(P('motor_mode').i, motorSel.selectedIndex));
+  const drumKitSel = $('drumKitSel');
+  for (const c of (P('drum_kit')?.choices || [])) { const o = document.createElement('option'); o.textContent = c; drumKitSel.appendChild(o); }
+  drumKitSel.addEventListener('change', () => vibe.set(P('drum_kit').i, drumKitSel.selectedIndex));
 
   // ---- drum lanes ----
   const LANES = ['KICK', 'KICK2', 'SNARE', 'FLAM', 'HAT', 'OPEN', 'SNR LG', 'RIM',
@@ -107,6 +110,7 @@
     chipBtns.forEach((b, t) => b.classList.toggle('on', t === sel));
     instSel.selectedIndex = Math.round(v[instP().i]);
     motorSel.selectedIndex = Math.round(v[P('motor_mode').i]);
+    if (P('drum_kit')?.i >= 0) drumKitSel.selectedIndex = Math.round(v[P('drum_kit').i]);
     for (const b of bindings) {
       if (b.p && b.p.i >= 0 && v[b.p.i] !== undefined && document.activeElement !== b.el)
         b.el.value = Math.round(norm(b.p, v[b.p.i]) * 1000);

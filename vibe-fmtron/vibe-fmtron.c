@@ -60,6 +60,7 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
        P_WOW1, P_WOW2, P_WOW3, P_WOW4, P_WOW5,                /* per tape-track wow (slow pitch wander) */
        P_FLUT1, P_FLUT2, P_FLUT3, P_FLUT4, P_FLUT5,            /* per tape-track flutter (fast pitch wobble) */
        P_WEAR1, P_WEAR2, P_WEAR3, P_WEAR4, P_WEAR5,            /* per tape-track wear (dropouts, jitter, crackle) */
+       P_DRUMKIT,                                              /* drum kit: 0 TAPE, 1 ETHNIC, 2 ORCHESTRAL, 3 FOUND */
        P_COUNT };
 #define PENVA(t) (P_ENVA1 + (t))   /* per tape-track ENV/ARP/filter/sends, t=0..4 (sends/mix t=0..5 incl. drums) */
 #define PENVD(t) (P_ENVD1 + (t))
@@ -88,6 +89,7 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
 #define PWEAR(t) (P_WEAR1 + (t))
 static const char *const MOTOR_MODES[3] = { "KEY", "AFTER", "FREE" };
 static const char *const SPEED_MODES[3] = { "1/2", "1X", "2X" };
+static const char *const DRUMKIT_MODES[4] = { "TAPE", "ETHNIC", "ORCHESTRAL", "FOUND" };
 static const char *INST_CHOICES[32];                /* filled from VB_INSTS in vibe_on_init (24 CC0 instruments) */
 static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument choices point at VB_INSTS names */
   { "master",  "Master",        0.0f, 1.0f,   0.8f,  "",   0, 0 },
@@ -273,6 +275,7 @@ static void build_params(void)
     xcopy(id, "wear_t", 20); id[6] = tc; id[7] = 0;
     xcopy(nm + L, " Wear", 28 - L); xadd(PWEAR(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
   }
+  xadd(P_DRUMKIT, "drum_kit", "Drum Kit", "DRUMS · KIT", 0.0f, 3.0f, 0.0f, "", 4, DRUMKIT_MODES);
 }
 static volatile uint32_t param_req = 1;             /* control flow counts up; audio compares */
 static float mir_brk[4], mir_glob[3], mir_mix;       /* FOCUS/click mirrors: vf_value edits these, VF_CHANGED writes the parameter */
@@ -370,6 +373,7 @@ static float a_mixlev[6], a_mixpan[6];
 static int a_audible[6];                     /* mixer mute/solo result, per track */
 static float a_env[5][4], a_lfor[5], a_lfod[5], a_arpr[5], a_arpg[5], a_sendrev[6], a_senddly[6];
 static float a_sat[5], a_satdrv[5], a_satgain[5], a_wow[5], a_flut[5], a_wear[5];  /* per-track tape character */
+static int a_drumkit;                     /* audio cache: the selected rhythm section (0 TAPE .. 3 FOUND) */
 static float wear_drop[5], wear_pop[5];   /* per-track wear dropout/crackle envelopes (audio flow) */
 static int a_arpm[5], a_arpoct[5], a_song;
 static float a_revmix, a_dlytime, a_dlyfb, a_dlymix, a_lpv[6];
@@ -469,6 +473,7 @@ static void params_refresh(void)
   a_revmix = vibe_param_get(P_REVMIX); a_dlytime = vibe_param_get(P_DLYTIME);
   a_dlyfb = vibe_param_get(P_DLYFB); a_dlymix = vibe_param_get(P_DLYMIX);
   a_song = vibe_param_get(P_SONG) > 0.5f;
+  { int dk = (int)(vibe_param_get(P_DRUMKIT) + 0.5f); a_drumkit = dk < 0 ? 0 : (dk >= VB_NKITS ? VB_NKITS - 1 : dk); }
   {
     static const int cb[4] = { 1116, 1188, 1277, 1356 }, ab[2] = { 556, 441 };
     for (int i = 0; i < 4; i++) { int L = (int)(cb[i] * SR / 44100.0f); rev_clen[i] = L < 1 ? 1 : (L > 2047 ? 2047 : L); }
@@ -528,7 +533,7 @@ static int start_tape(int note, float vel, int inst, float speed, int trk, int s
 }
 static int start_drum(int lane, float vel)
 {
-  const vb_inst_t *in = &VB_INSTS[VB_DRUM_INST];
+  const vb_inst_t *in = &VB_INSTS[VB_DRUM_INST + a_drumkit];
   const vb_zone_t *z = &VB_ZONES[in->z0 + (lane & 15)];
   int pick = voice_pick();
   voice_start(pick, z, (float)z->sr / SR, vel, z->root, 5, 1, 0.002f, 0.08f, 0.0f, 0.05f, 0.0f);
@@ -940,6 +945,17 @@ static void cycle_inst(int t, int dir)
   vibe_param_set(PINST(t), (float)v);
   param_req++;
 }
+static int drumkit_of(void)               /* the selected rhythm section, clamped */
+{
+  int v = (int)(vibe_param_get(P_DRUMKIT) + 0.5f);
+  return v < 0 ? 0 : (v >= VB_NKITS ? VB_NKITS - 1 : v);
+}
+static void cycle_drumkit(int dir)
+{
+  int v = drumkit_of() + dir;
+  vibe_param_set(P_DRUMKIT, (float)(((v % VB_NKITS) + VB_NKITS) % VB_NKITS));
+  param_req++;
+}
 static void bump_param(int p, float detents);   /* defined below with the control flow */
 static void transport_set(int on)
 {
@@ -1125,7 +1141,8 @@ void vibe_on_event(const vibe_event *e)
     return;
   }
   if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_ENTER && page == PG_PLAY) {
-    cycle_inst(sel_trk < 5 ? sel_trk : 0, 1);          /* ENTER = next instrument (as F5) */
+    if (sel_trk == 5) cycle_drumkit(1);                /* drums selected: next rhythm section */
+    else cycle_inst(sel_trk, 1);                       /* ENTER = next instrument (as F5) */
     return;
   }
   if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F5) {     /* next instrument of the selected track */
@@ -1133,8 +1150,10 @@ void vibe_on_event(const vibe_event *e)
       int t = sel_trk < 5 ? sel_trk : 0;
       vibe_param_set(PINST(t), (float)sound_cursor);
       param_req++;
+    } else if (sel_trk == 5) {
+      cycle_drumkit(1);                                /* drums selected: next rhythm section */
     } else
-      cycle_inst(sel_trk < 5 ? sel_trk : 0, 1);
+      cycle_inst(sel_trk, 1);
     return;
   }
   if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F1 && page == PG_PLAY) {     /* solo the selected track */
@@ -1386,6 +1405,8 @@ void vibe_on_event(const vibe_event *e)
           }
         } else if (y >= 70 && y < 96 && sel_trk < 5) {
           cycle_inst(sel_trk, x < 150 ? -1 : 1);               /* the instrument strip: ◀ ▶ */
+        } else if (y >= 70 && y < 96 && sel_trk == 5) {
+          cycle_drumkit(x < 150 ? -1 : 1);                     /* drums selected: the strip cycles the kit */
         } else if (y >= 206 && y < 232 && x >= 12) {           /* track pills: tap name, right edge M/S */
           int t = (x - 12) / 76;
           if (t >= 0 && t < 6) {
@@ -1956,7 +1977,7 @@ static void draw_play_page(void)              /* the FM-1 TRACKS/PLAY layer, Obe
     int t = sel_trk < 5 ? sel_trk : 0;
     vg_round(12, 70, 456, 26, 8, 0x141126);
     vg_text("<", 30, 75, VG_BOLD, ICE, VG_CENTER);
-    vg_text(sel_trk < 5 ? VB_INSTS[inst_of_track(t)].name : "DRUMS", 230, 73, VG_BIG, ICE, VG_CENTER);
+    vg_text(sel_trk < 5 ? VB_INSTS[inst_of_track(t)].name : DRUMKIT_MODES[drumkit_of()], 230, 73, VG_BIG, ICE, VG_CENTER);
     vg_text(">", 450, 75, VG_BOLD, ICE, VG_CENTER);
     if (sel_trk < 5)
       vg_text(SPEED_MODES[(int)(vibe_param_get(PSPD(t)) + 0.5f)], 428, 78, VG_SMALL, MUTED, VG_RIGHT);

@@ -81,7 +81,7 @@ MELLO_PEAK, MELLO_RMS = 30000, 0.085
 DRUM_RATE, DRUM_MAX_S = 8000, 0.70
 TAPE_RATE = 12000
 
-DRUM_LANES = [  # (lane, GM note, file under CC0, name, peak dBFS) – the FM-1 kit order, CC0 sources (VSCO 2 CE / VCSL)
+DRUM_LANES = [  # (lane, GM note, file under CC0, name, peak dBFS) – the FM-1 kit order, CC0 sources (VSCO 2 CE / VCSL). The TAPE kit.
     (0, 36, f"{VC}/Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v3_rr1_Sum.wav", "KICK", -1.0),
     (1, 35, f"{VC}/Membranophones/Struck Membranophones/Bass Drum 2/bassdrum_hit_mf1.wav", "KICK 2", -1.0),
     (2, 38, f"{VS}/Percussion/Snare2-HitSN_v3_rr1_Sum.wav", "SNARE", -1.0),
@@ -99,6 +99,63 @@ DRUM_LANES = [  # (lane, GM note, file under CC0, name, peak dBFS) – the FM-1 
     (14, 63, f"{VS}/Percussion/cymbal-crashshort_v1.wav", "SPLASH", -7.0),
     (15, 56, f"{VS}/Percussion/cymbal-crash1_ff_rr1.wav", "CRASH 2", -7.0),
 ]
+
+# The other rhythm sections (same lanes/GM order; the drum_kit parameter picks one at runtime).
+KIT_ETHNIC = [  # world hand percussion
+    (0, 36, f"{VC}/Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v3_rr1_Sum.wav", "KICK", -1.0),
+    (1, 35, f"{VC}/Membranophones/Struck Membranophones/Darbuka/Darbuka_5_hit_vl2_rr1.wav", "KICK 2", -2.0),
+    (2, 38, f"{VC}/Membranophones/Struck Membranophones/Darbuka/Darbuka_1_hit_vl2_rr1.wav", "SNARE", -1.0),
+    (3, 39, f"{VC}/Membranophones/Struck Membranophones/Conga/Conga_HitN_v2_rr1_Sum.wav", "FLAM", -2.0),
+    (4, 42, f"{VS}/Percussion/Guiro-Hit_v1_rr1_Sum.wav", "HAT", -9.0),
+    (5, 46, f"{VS}/Percussion/Guiro-Slow_v1_Sum.wav", "OPEN HAT", -9.0),
+    (6, 44, f"{VC}/Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hand_rr1_Sum.wav", "SNR LONG", -3.0),
+    (7, 37, f"{VS}/Percussion/Claves1_Hit_v2_rr1_Sum.wav", "RIM", -4.0),
+    (8, 40, f"{VC}/Idiophones/Struck Idiophones/Woodblock/wood_click3_vl2.wav", "SNR SHT", -4.0),
+    (9, 43, f"{VC}/Membranophones/Struck Membranophones/Bongos/BongoH_Hit1_v2_rr1_Mid.wav", "TOM 1", -4.0),
+    (10, 48, f"{VC}/Membranophones/Struck Membranophones/Bongos/BongoL_Hit1_v2_rr1_Mid.wav", "TOM 2", -4.0),
+    (11, 49, f"{VC}/Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_mf1.wav", "CRASH", -7.0),
+    (12, 51, f"{VS}/Percussion/susCymb1-bow-1.wav", "RIDE", -9.0),
+    (13, 70, f"{VS}/Percussion/susCymb1-hit-bell_mf.wav", "RIDE EDGE", -9.0),
+    (14, 63, f"{VC}/Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v2_rr1_Mid.wav", "SPLASH", -7.0),
+    (15, 56, f"{VS}/Percussion/gongHit_mf.wav", "CRASH 2", -7.0),
+]
+KIT_ORCHESTRAL = [  # concert percussion
+    (0, 36, f"{VS}/Percussion/BDrumNewhit_v3_rr1_Sum.wav", "KICK", -1.0),
+    (1, 35, f"{VS}/Percussion/bassdrum_rub2_v1.wav", "KICK 2", -3.0),
+    (2, 38, f"{VC}/Membranophones/Struck Membranophones/Snare Drum, Modern 1/Snare2_HitNS_v2_rr1_Mid.wav", "SNARE", -1.0),
+    (3, 39, f"{VS}/Percussion/Snare2-taps_v2_rr1_Sum.wav", "FLAM", -2.0),
+    (4, 42, f"{VS}/Percussion/Triangle3-HitM_v2_rr1_Sum.wav", "HAT", -9.0),
+    (5, 46, f"{VS}/Percussion/susCymb1-cresc-Median_v1.wav", "OPEN HAT", -9.0),
+    (6, 44, f"{VS}/Percussion/Snare2-rollSN_v3_rr1_Sum.wav", "SNR LONG", -3.0),
+    (7, 37, f"{VS}/Percussion/Claves1_Hit_v3_rr1_Sum.wav", "RIM", -4.0),
+    (8, 40, f"{VS}/Percussion/Snare2-taps_v1_rr1_Sum.wav", "SNR SHT", -3.0),
+    (9, 43, f"{VC}/Membranophones/Struck Membranophones/Timpani 1/Hit/Timpani1_Hit_v2_rr1_Sum.wav", "TOM 1", -4.0),
+    (10, 48, f"{VC}/Membranophones/Struck Membranophones/Timpani 2/Hit/Timpani1A_hit_v2_rr1_main.wav", "TOM 2", -4.0),
+    (11, 49, f"{VS}/Percussion/cymbal-crash1_mf_rr1.wav", "CRASH", -7.0),
+    (12, 51, f"{VS}/Percussion/susCymb1-bow-2.wav", "RIDE", -9.0),
+    (13, 70, f"{VS}/Percussion/susCymb1-hitstick_f_rr1.wav", "RIDE EDGE", -9.0),
+    (14, 63, f"{VS}/Percussion/Triangle6-Hit_v2_rr1_Sum.wav", "SPLASH", -7.0),
+    (15, 56, f"{VS}/Percussion/gongHit_fff.wav", "CRASH 2", -7.0),
+]
+KIT_FOUND = [  # found / metal
+    (0, 36, f"{VS}/Percussion/BrakeDrum1_Hammer_v2_Sum.wav", "KICK", -1.0),
+    (1, 35, f"{VS}/Percussion/LogDrumLo_MedM_v2_rr1_Sum.wav", "KICK 2", -2.0),
+    (2, 38, f"{VS}/Percussion/Anvil_Hit1_v2_Sum.wav", "SNARE", -1.0),
+    (3, 39, f"{VS}/Percussion/BrakeDrum1_Hammer_v3_Sum.wav", "FLAM", -2.0),
+    (4, 42, f"{VS}/Percussion/Ratchet1-Fast_v1_rr1_Sum.wav", "HAT", -9.0),
+    (5, 46, f"{VS}/Percussion/Ratchet1-Crank_v1_rr1_Sum.wav", "OPEN HAT", -9.0),
+    (6, 44, f"{VS}/Percussion/Sleighbells_Hit_v1_rr1_Mid.wav", "SNR LONG", -3.0),
+    (7, 37, f"{VS}/Percussion/Claves1_Hit_v3_rr1_Sum.wav", "RIM", -4.0),
+    (8, 40, f"{VS}/Percussion/Cowbell1_Hit_v2_rr1_Sum.wav", "SNR SHT", -4.0),
+    (9, 43, f"{VS}/Percussion/LogDrumHi_MedM_v2_rr1_Sum.wav", "TOM 1", -4.0),
+    (10, 48, f"{VS}/Percussion/LogDrumLo_MedM_v3_rr1_Sum.wav", "TOM 2", -4.0),
+    (11, 49, f"{VC}/Idiophones/Struck Idiophones/Clash Cymbals 1/cymbal_crash1_ff2.wav", "CRASH", -7.0),
+    (12, 51, f"{VS}/Percussion/BellTree_Stroke1_v1_Sum.wav", "RIDE", -9.0),
+    (13, 70, f"{VS}/Percussion/Triangle6-HitFM_v2_rr1_Sum.wav", "RIDE EDGE", -9.0),
+    (14, 63, f"{VS}/Percussion/Sleighbells_Hit_v1_rr2_Mid.wav", "SPLASH", -7.0),
+    (15, 56, f"{VS}/Percussion/gongscrape_mf.wav", "CRASH 2", -7.0),
+]
+KITS = [("DRUMS", DRUM_LANES), ("ETHNIC", KIT_ETHNIC), ("ORCHESTRAL", KIT_ORCHESTRAL), ("FOUND", KIT_FOUND)]
 
 
 def trim(x, sr, rel=0.02, pre_s=0.006, tail_s=0.04):
@@ -272,9 +329,9 @@ class Bank:
         self.insts.append((name, z0, len(self.zones) - z0))
         return roots
 
-    def add_drums(self):
+    def add_drums(self, lanes, kit_name):
         z0 = len(self.zones)
-        for lane, gm, fname, _name, peak in DRUM_LANES:
+        for lane, gm, fname, _name, peak in lanes:
             p = CC0 / fname
             sr, x = sio.read_any_wav(p)
             x = trim(x, sr)
@@ -288,7 +345,7 @@ class Bank:
                     t = (i + 1) / fade
                     s_i16[-fade + i] = int(s_i16[-fade + i] * 0.5 * (1.0 + math.cos(math.pi * t)))
             self.add_zone(s_i16, None, DRUM_RATE, gm)
-        self.insts.append(("DRUMS", z0, len(self.zones) - z0))
+        self.insts.append((kit_name, z0, len(self.zones) - z0))
         return len(self.insts) - 1
 
     def add_hiss(self):
@@ -333,6 +390,7 @@ class Bank:
         L += ["};",
               f"static const int VB_NINST = {len(self.insts)};",
               f"static const int VB_DRUM_INST = {len(CATALOG)};",
+              f"static const int VB_NKITS = {len(KITS)};",
               f"static const int VB_HISS_INST = {len(self.insts) - 1};", ""]
         return "\n".join(L)
 
@@ -344,7 +402,9 @@ def main():
         roots = bank.add_instrument(rel, name, excl)
         total_roots += len(roots)
         print(f"{name:12} roots {[n for n, _ in roots]}")
-    bank.add_drums()
+    for kit_name, lanes in KITS:
+        bank.add_drums(lanes, kit_name)
+        print(f"{kit_name:12} drum kit (16 lanes)")
     bank.add_hiss()
     OUT.write_text(bank.header(), encoding="utf-8")
     print(f"\nzones {len(bank.zones)} (instrument roots {total_roots})  blob {len(bank.blob)} B "
