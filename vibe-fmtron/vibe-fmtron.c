@@ -60,7 +60,7 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
        P_WOW1, P_WOW2, P_WOW3, P_WOW4, P_WOW5,                /* per tape-track wow (slow pitch wander) */
        P_FLUT1, P_FLUT2, P_FLUT3, P_FLUT4, P_FLUT5,            /* per tape-track flutter (fast pitch wobble) */
        P_WEAR1, P_WEAR2, P_WEAR3, P_WEAR4, P_WEAR5,            /* per tape-track wear (dropouts, jitter, crackle) */
-       P_DRUMKIT,                                              /* drum kit: TAPE / ETHNIC / ORCHESTRAL / FOUND / GHANA / RUSTY */
+       P_DRUMKIT,                                              /* drum kit: TAPE / ETHNIC / ORCHESTRAL (device defaults) + FOUND / GHANA / RUSTY (Editor) */
        P_COUNT };
 #define PENVA(t) (P_ENVA1 + (t))   /* per tape-track ENV/ARP/filter/sends, t=0..4 (sends/mix t=0..5 incl. drums) */
 #define PENVD(t) (P_ENVD1 + (t))
@@ -89,7 +89,7 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
 #define PWEAR(t) (P_WEAR1 + (t))
 static const char *const MOTOR_MODES[3] = { "KEY", "AFTER", "FREE" };
 static const char *const SPEED_MODES[3] = { "1/2", "1X", "2X" };
-static const char *const DRUMKIT_MODES[3] = { "TAPE", "ETHNIC", "FOUND" };
+static const char *const DRUMKIT_MODES[6] = { "TAPE", "ETHNIC", "ORCHESTRAL", "FOUND", "GHANA", "RUSTY" };
 static const char *INST_CHOICES[40];                /* filled from VB_INSTS in vibe_on_init (33 CC0 instruments) */
 static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument choices point at VB_INSTS names */
   { "master",  "Master",        0.0f, 1.0f,   0.8f,  "",   0, 0 },
@@ -275,7 +275,7 @@ static void build_params(void)
     xcopy(id, "wear_t", 20); id[6] = tc; id[7] = 0;
     xcopy(nm + L, " Wear", 28 - L); xadd(PWEAR(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
   }
-  xadd(P_DRUMKIT, "drum_kit", "Drum Kit", "DRUMS · KIT", 0.0f, 2.0f, 0.0f, "", 3, DRUMKIT_MODES);
+  xadd(P_DRUMKIT, "drum_kit", "Drum Kit", "DRUMS · KIT", 0.0f, 5.0f, 0.0f, "", 6, DRUMKIT_MODES);
 }
 static volatile uint32_t param_req = 1;             /* control flow counts up; audio compares */
 static float mir_brk[4], mir_glob[3], mir_mix;       /* FOCUS/click mirrors: vf_value edits these, VF_CHANGED writes the parameter */
@@ -950,10 +950,12 @@ static int drumkit_of(void)               /* the selected rhythm section, clampe
   int v = (int)(vibe_param_get(P_DRUMKIT) + 0.5f);
   return v < 0 ? 0 : (v >= VB_NKITS ? VB_NKITS - 1 : v);
 }
-static void cycle_drumkit(int dir)
+static void cycle_drumkit(int dir)        /* on the device: cycle the three default kits (TAPE/ETHNIC/ORCHESTRAL); the rest are Editor-only */
 {
-  int v = drumkit_of() + dir;
-  vibe_param_set(P_DRUMKIT, (float)(((v % VB_NKITS) + VB_NKITS) % VB_NKITS));
+  int cur = drumkit_of();
+  if (cur > 2) cur = 2;
+  int v = ((cur + dir) % 3 + 3) % 3;
+  vibe_param_set(P_DRUMKIT, (float)v);
   param_req++;
 }
 static void bump_param(int p, float detents);   /* defined below with the control flow */

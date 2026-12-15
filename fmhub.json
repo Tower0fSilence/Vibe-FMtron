@@ -1,10 +1,11 @@
 {
-  "what": "Mellotron tape rompler groovebox: full Sloop workflow, 33 multisampled CC0 instruments, 6 tracks + audio-in, 3 drum kits, SAT/WOW/FLUT/WEAR, Broken Machine.",
+  "what": "Mellotron tape rompler groovebox: full Sloop workflow, 33 multisampled CC0 instruments, 6 tracks + audio-in, 6 drum kits, SAT/WOW/FLUT/WEAR, Broken Machine.",
   "author": "Tower0f Silence",
   "kinds": ["groove"],
   "play": "https://tower0fsilence.github.io/Vibe-FMtron/emulator.html",
+  "editor": "https://tower0fsilence.github.io/Vibe-FMtron/editor.html",
   "cheat": "https://tower0fsilence.github.io/Vibe-FMtron/cheat.html",
   "image": "docs/card.png",
   "color": "#A8D8EA",
-  "sounds": "CC0: instruments and drums from VSCO 2 CE + VCSL (Versilian Studios, CC0-1.0); tape hiss CC0 by stecman (Freesound 375984). All samples CC0 1.0 - free for any use, no attribution required."
+  "sounds": "CC0: all instruments and drums are CC0 1.0 (VSCO 2 CE + VCSL by Versilian Studios; Karoryfer Samples; FreePats; individual CC0 recordings - full list in CLEARED_BANKS.md). Tape hiss CC0 by stecman (Freesound 375984)."
 }

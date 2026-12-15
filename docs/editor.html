@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- VIBE FMTRON dedicated Editor & Installer page (standalone, linked from README/hub). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIBE FMTRON — Editor &amp; Installer</title>
+<style>
+  :root{--bg:#0B0A10;--pane:#141126;--line:#2A2737;--ink:#ECE9F4;--muted:#9B96A8;--lav:#8B88B8;--ice:#A8D8EA}
+  body{background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif;margin:0;padding:24px}
+  .wrap{max-width:860px;margin:0 auto}
+  h1{font-size:28px;margin:0 0 4px} h1 span{color:var(--lav)}
+  h2{color:var(--ice);font-size:18px;margin:26px 0 8px}
+  .sub{color:var(--muted)}
+  table{border-collapse:collapse;width:100%;margin:8px 0}
+  td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+  th{color:var(--lav)}
+  .card{background:var(--pane);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:10px 0}
+  a{color:var(--ice)}
+  code{background:#1B1830;padding:1px 5px;border-radius:4px}
+  .hint{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>VIBE <span>FMTRON</span></h1>
+<div class="sub">Editor &amp; Installer — drum kits, instruments, and getting the firmware onto your VIBE FM</div>
+
+<h2>Install</h2>
+<div class="card">
+  <p>1. Download <b>vibe-fmtron.zip</b> from the <a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases">GitHub Releases</a>.<br>
+  2. In your DAW, open the VIBE FM plugin window and <b>drop the zip onto it</b> (or load the
+     `.wasm` in the <a href="emulator.html">browser emulator</a> to try it first).<br>
+  3. On hardware, load the same `.wasm` through the VIBE FM loader as usual.</p>
+  <p class="hint">One firmware file carries everything: 33 multisampled CC0 instruments, all six
+  drum kits, and the full Sloop workflow. There is nothing else to install — the Editor page below
+  is built into the firmware.</p>
+</div>
+
+<h2>Editor page</h2>
+<div class="card">
+  <p>Open the plugin's <b>Editor</b> view (in the emulator: the Editor tab beside the device).
+  It is a full playable surface: transport, track chips, instrument selector, clickable 64-step
+  grid, drum lanes, a 2-octave keyboard, Broken Machine + ENV/send + tape-character sliders,
+  and the device display mirrored live. Everything you turn there is the real parameter
+  (<code>window.vibe</code> bridge) — the device screen follows instantly.</p>
+</div>
+
+<h2>Drum kits — three on the device, six in the Editor</h2>
+<table>
+  <tr><th>Kit</th><th>Character</th><th>Where</th></tr>
+  <tr><td><b>TAPE</b></td><td>the CC0 acoustic kit (default)</td><td>device + Editor</td></tr>
+  <tr><td><b>ETHNIC</b></td><td>world hand percussion: frame drum, darbuka, conga, bongos, guiro</td><td>device + Editor</td></tr>
+  <tr><td><b>ORCHESTRAL</b></td><td>concert percussion: timpani, bass drum, triangles, suspended cymbal, gong</td><td>device + Editor</td></tr>
+  <tr><td><b>FOUND</b></td><td>found/metal: brake drum, anvil, log drum, ratchet, bell tree</td><td>Editor (drum-kit dropdown)</td></tr>
+  <tr><td><b>GHANA</b></td><td>Ghanaian bobobo drums (Karoryfer Gogodze Phu)</td><td>Editor</td></tr>
+  <tr><td><b>RUSTY</b></td><td>Karoryfer Big Rusty kit: oversized 1980s Polish kit, china + stack</td><td>Editor</td></tr>
+</table>
+<p class="hint">On the device, select the DRMS track and press <b>INST</b> (F5), tap <b>ENTER</b>, or tap the
+◀ ▶ strip — that cycles the three default kits. The Editor dropdown, DAW automation
+(<code>drum_kit</code> parameter) and the PLAY-page strip name can select all six. Patterns and
+locks are kit-independent: switching kits never touches your song.</p>
+
+<h2>Instruments (33, multisampled)</h2>
+<p>FLUTE · OBOE · CLARINET · BASSOON · VIOLINS · VIOLAS · CELLOS · SOLO VLN · BASS · HORN ·
+TRUMPET · TROMBONE · TUBA · HARP · GLOCK · MARIMBA · TENOR SAX · RECORDER ·
+ORGAN · PIANO · PSALTERY · GLASSES · KALIMBA · VIBES · HARMONIUM · DUDUK · CHOIR · BARI SAX ·
+ERHU · HANG · TANPURA · CONCH · DIST GTR</p>
+<p class="hint">The FM-1 sibling's web editor carries the full 72-instrument CC0 catalog plus
+your own WAVs; Vibe keeps a curated multisampled set under the 4 MB wasm ceiling.</p>
+
+<h2>See also</h2>
+<p><a href="emulator.html">Emulator</a> · <a href="cheat.html">Cheat sheet</a> ·
+<a href="https://github.com/Tower0fSilence/Vibe-FMtron">GitHub repository</a> ·
+<a href="https://github.com/Tower0fSilence/FMtron">FMtron for FM-1</a></p>
+</div>
+</body>
+</html>
