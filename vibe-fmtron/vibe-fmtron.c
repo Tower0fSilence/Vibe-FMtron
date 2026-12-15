@@ -90,7 +90,7 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
 #define PWEAR(t) (P_WEAR1 + (t))
 static const char *const MOTOR_MODES[3] = { "KEY", "AFTER", "FREE" };
 static const char *const SPEED_MODES[3] = { "1/2", "1X", "2X" };
-static const char *const DRUMKIT_MODES[7] = { "TAPE", "ETHNIC", "ORCHESTRAL", "FOUND", "GHANA", "RUSTY", "SWIRLY" };
+static const char *const DRUMKIT_MODES[8] = { "TAPE", "ETHNIC", "ORCHESTRAL", "FOUND", "GHANA", "RUSTY", "SWIRLY", "RUSTY BRUSH" };
 static const char *INST_CHOICES[40];                /* filled from VB_INSTS in vibe_on_init (33 CC0 instruments) */
 static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument choices point at VB_INSTS names */
   { "master",  "Master",        0.0f, 1.0f,   0.8f,  "",   0, 0 },
@@ -274,7 +274,7 @@ static void build_params(void)
     xcopy(id, "wear_t", 20); id[6] = tc; id[7] = 0;
     xcopy(nm + L, " Wear", 28 - L); xadd(PWEAR(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
   }
-  xadd(P_DRUMKIT, "drum_kit", "Drum Kit", "DRUMS · KIT", 0.0f, 6.0f, 0.0f, "", 7, DRUMKIT_MODES);
+  xadd(P_DRUMKIT, "drum_kit", "Drum Kit", "DRUMS · KIT", 0.0f, 7.0f, 0.0f, "", 8, DRUMKIT_MODES);
 }
 static volatile uint32_t param_req = 1;             /* control flow counts up; audio compares */
 static float mir_brk[4], mir_glob[3];       /* FOCUS/click mirrors: vf_value edits these, VF_CHANGED writes the parameter */
@@ -378,7 +378,7 @@ static float a_mixlev[6], a_mixpan[6];
 static int a_audible[6];                     /* mixer mute/solo result, per track */
 static float a_env[5][4], a_lfor[5], a_lfod[5], a_arpr[5], a_arpg[5], a_sendrev[6], a_senddly[6];
 static float a_sat[5], a_satdrv[5], a_satgain[5], a_wow[5], a_flut[5], a_wear[5];  /* per-track tape character */
-static int a_drumkit;                     /* audio cache: the selected rhythm section (0..6: see DRUMKIT_MODES) */
+static int a_drumkit;                     /* audio cache: the selected rhythm section (0..7: see DRUMKIT_MODES) */
 static float wear_drop[5], wear_pop[5];   /* per-track wear dropout/crackle envelopes (audio flow) */
 static int a_arpm[5], a_arpoct[5], a_song;
 static float a_revmix, a_dlytime, a_dlyfb, a_dlymix, a_lpv[6];
