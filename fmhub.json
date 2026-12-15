@@ -1,5 +1,5 @@
 {
-  "what": "Mellotron tape rompler groovebox: full Sloop workflow, 33 multisampled CC0 instruments, 6 tracks + audio-in, 6 drum kits, SAT/WOW/FLUT/WEAR, Broken Machine.",
+  "what": "Mellotron tape rompler groovebox: full Sloop workflow, 33 multisampled CC0 instruments, 6 tracks + audio-in, 7 drum kits, SAT/WOW/FLUT/WEAR, Broken Machine.",
   "author": "Tower0f Silence",
   "kinds": ["groove"],
   "play": "https://tower0fsilence.github.io/Vibe-FMtron/emulator.html",
@@ -7,5 +7,5 @@
   "cheat": "https://tower0fsilence.github.io/Vibe-FMtron/cheat.html",
   "image": "docs/card.png",
   "color": "#A8D8EA",
-  "sounds": "CC0 1.0 throughout. Instruments: VSCO 2 CE (16) + VCSL (7) by Versilian Studios, incl. bowed vibraphone from VCSL raw files; Karoryfer CC0 (Bear Sax baritone sax, erhu); FreePats CC0 (distorted electric guitar, hang); individual CC0 singles via Freesound (harmonium, duduk, choir, tanpura, conch). Drums: VSCO/VCSL kits TAPE/ETHNIC/ORCHESTRAL/FOUND, Karoryfer Gogodze I (GHANA), Karoryfer Big Rusty (RUSTY). Tape hiss: stecman CC0 (Freesound 375984). Full inventory in CLEARED_BANKS.md."
+  "sounds": "CC0 1.0 throughout. Instruments: VSCO 2 CE (16) + VCSL (7) by Versilian Studios, incl. bowed vibraphone from VCSL raw files; Karoryfer CC0 (Bear Sax baritone sax, erhu); FreePats CC0 (distorted electric guitar, hang); individual CC0 singles via Freesound (harmonium, duduk, choir, tanpura, conch). Drums: VSCO/VCSL kits TAPE/ETHNIC/ORCHESTRAL/FOUND, Karoryfer Gogodze I (GHANA), Karoryfer Big Rusty (RUSTY), Karoryfer Swirly Drums brushed kit (SWIRLY). Tape hiss: stecman CC0 (Freesound 375984). Full inventory in CLEARED_BANKS.md."
 }

@@ -14,7 +14,7 @@ vendored under `sdk/`).
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/cheat.html"><b>Cheat sheet</b></a> ·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/emulator.html"><b>Emulator</b></a> ·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/editor.html"><b>Editor &amp; Installer</b></a> ·
-<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.13.1"><b>Download v0.13.1</b></a>
+<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.14.0"><b>Download v0.14.0</b></a>
 </p>
 
 ## Vibe FM additions
@@ -24,9 +24,10 @@ Everything below is only possible (or much better) on VIBE FM:
 - **All 33 CC0 instruments, multisampled** — up to 7 recorded roots each
   (16 kHz IMA ADPCM, crossfaded loops; nearest root per key), where the FM-1
   squeezed in 12 single samples (its editor catalog carries all 125). Plus
-  **six drum kits** — the device cycles the defaults TAPE / ETHNIC / ORCHESTRAL;
-  FOUND (brake drum, anvil, log drum, ratchet), GHANA (bobobo drums) and RUSTY
-  (Karoryfer Big Rusty) join them in the Editor — via the `drum_kit`
+  **seven drum kits** — the device cycles the defaults TAPE / ETHNIC / ORCHESTRAL;
+  FOUND (brake drum, anvil, log drum, ratchet), GHANA (bobobo drums), RUSTY
+  (Karoryfer Big Rusty) and SWIRLY (Karoryfer brushed soft-jazz kit) join them in
+  the Editor — via the `drum_kit`
   parameter (Editor dropdown, or INST/ENTER/strip with DRMS selected), a real
   tape-hiss loop, all generated into the `.wasm` (just under the 4 MB limit).
 - **Per-track tape character**: SAT / WOW / FLUT / WEAR per tape track (LFO page
@@ -108,7 +109,7 @@ is **CC0 1.0** — free for any use, no attribution required:
   vibraphone from VCSL raw files) by **Versilian Studios**, multisampled roots
   processed through the tape character chain
 - **Karoryfer Samples (CC0)** — Bear Sax baritone saxophone, erhu; drum kits
-  Gogodze I (GHANA) and Big Rusty (RUSTY)
+  Gogodze I (GHANA), Big Rusty (RUSTY) and Swirly Drums brushed kit (SWIRLY)
 - **FreePats (CC0)** — distorted electric guitar, hang
 - **Individual CC0 singles via Freesound** — harmonium, duduk, choir, tanpura, conch
 - **Tape hiss** — CC0 by **stecman** (Freesound 375984)

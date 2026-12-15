@@ -217,8 +217,26 @@ KIT_RUSTY = [  # Karoryfer Big Rusty Drums (1980s Polish kit): the 16 lane picks
     (14, 63, "extra/rusty-lanes/lane14.wav", "SPLASH", -7.0),
     (15, 56, "extra/rusty-lanes/lane15.wav", "CRASH 2", -7.0),
 ]
+KIT_SWIRLY = [  # Karoryfer Swirly Drums (CC0): the brushed soft-jazz kit -- the 16 lane picks in extra/swirly-lanes/
+    (0, 36, "extra/swirly-lanes/lane00_kick.wav", "KICK", -1.0),
+    (1, 35, "extra/swirly-lanes/lane01_kick2.wav", "KICK 2", -1.0),
+    (2, 38, "extra/swirly-lanes/lane02_snare.wav", "SNARE", -1.0),
+    (3, 39, "extra/swirly-lanes/lane03_flam.wav", "FLAM", -2.0),
+    (4, 42, "extra/swirly-lanes/lane04_hat.wav", "HAT", -9.0),
+    (5, 46, "extra/swirly-lanes/lane05_openhat.wav", "OPEN HAT", -9.0),
+    (6, 44, "extra/swirly-lanes/lane06_snrlg.wav", "SNR LONG", -3.0),
+    (7, 37, "extra/swirly-lanes/lane07_rim.wav", "RIM", -4.0),
+    (8, 40, "extra/swirly-lanes/lane08_snrsh.wav", "SNR SHT", -3.0),
+    (9, 43, "extra/swirly-lanes/lane09_tom1.wav", "TOM 1", -4.0),
+    (10, 48, "extra/swirly-lanes/lane10_tom2.wav", "TOM 2", -4.0),
+    (11, 49, "extra/swirly-lanes/lane11_crash.wav", "CRASH", -7.0),
+    (12, 51, "extra/swirly-lanes/lane12_ride.wav", "RIDE", -9.0),
+    (13, 70, "extra/swirly-lanes/lane13_rdedge.wav", "RIDE EDGE", -9.0),
+    (14, 63, "extra/swirly-lanes/lane14_splash.wav", "SPLASH", -7.0),
+    (15, 56, "extra/swirly-lanes/lane15_crash2.wav", "CRASH 2", -7.0),
+]
 KITS = [("DRUMS", DRUM_LANES), ("ETHNIC", KIT_ETHNIC), ("ORCHESTRAL", KIT_ORCHESTRAL), ("FOUND", KIT_FOUND),
-        ("GHANA", KIT_GHANA), ("RUSTY", KIT_RUSTY)]
+        ("GHANA", KIT_GHANA), ("RUSTY", KIT_RUSTY), ("SWIRLY", KIT_SWIRLY)]
 
 
 def trim(x, sr, rel=0.02, pre_s=0.006, tail_s=0.04):
