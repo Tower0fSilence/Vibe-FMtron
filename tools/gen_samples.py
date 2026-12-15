@@ -38,6 +38,13 @@ CASSETTE = Path(os.environ.get(
     "FMTRON_CASSETTE", r"C:\Users\User\Desktop\decent samples\Cassette Drums (DS)\Samples"))
 TAPE_HISS_WAV = Path(os.environ.get(
     "FMTRON_TAPE", r"C:\Users\User\Desktop\decent samples\DecenTron 1.0.0\Samples\tape.wav"))
+# mojomills TAPE packs (Freesound, CC BY/CC0 per file): folder -> display name (no TAPE prefix), instruments 25-31
+MOJOMILLS = Path(os.environ.get(
+    "FMTRON_MOJOMILLS", r"C:\Users\User\Desktop\decent samples\mojomills"))
+MOJOMILLS_CATALOG = [
+    ("el_guitar", "EL GUITAR"), ("piano", "PIANO"), ("bass", "BASS GTR"),
+    ("ac_guitar", "AC GUITAR"), ("slide_guitar", "SLIDE GTR"), ("kalimba", "KALIMBA"),
+]
 
 # (source folder, display name) – all 24 DecenTron instruments
 CATALOG = [
@@ -305,7 +312,7 @@ class Bank:
             L.append(f'    {{ "{name}", {z0}, {nz} }},')
         L += ["};",
               f"static const int VB_NINST = {len(self.insts)};",
-              f"static const int VB_DRUM_INST = {len(CATALOG)};",
+              f"static const int VB_DRUM_INST = {len(CATALOG) + len(MOJOMILLS_CATALOG)};",
               f"static const int VB_HISS_INST = {len(self.insts) - 1};", ""]
         return "\n".join(L)
 
@@ -317,6 +324,19 @@ def main():
         roots = bank.add_instrument(folder, name)
         total_roots += len(roots)
         print(f"{name:12} roots {[n for n, _ in roots]}")
+    for folder, name in MOJOMILLS_CATALOG:          # instruments 25-31 (single-note zones; optional)
+        d = MOJOMILLS / folder
+        wavs = sorted(d.glob("*.wav")) if d.is_dir() else []
+        if not wavs:
+            print(f"  ! mojomills {folder}: no wavs in {d} (skipped)")
+            continue
+        sr, x = sio.read_any_wav(wavs[0])
+        x = trim(x, sr)
+        x = sio.resample(x, sr, MELLO_RATE)
+        s_i16, loop = pack_mellotron(x, MELLO_RATE)
+        bank.add_zone(s_i16, loop, MELLO_RATE, 57)
+        bank.insts.append((name, len(bank.zones) - 1, 1))
+        print(f"{name:12} roots [57] (mojomills/{folder})")
     bank.add_drums()
     bank.add_hiss()
     OUT.write_text(bank.header(), encoding="utf-8")

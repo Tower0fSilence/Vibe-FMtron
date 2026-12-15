@@ -88,13 +88,18 @@ does what its caption says.
 
 ## Samples and rights
 
-Tape samples come from the Pianobook packs
-[DecenTron](https://www.pianobook.co.uk/packs/decentron/) (Mellotron samples by
-Taijigui, packaged by Stefano Garuti) and
-[Cassette Drums](https://www.pianobook.co.uk/packs/cassette-drums/) by Dan Keen,
-converted and processed at build time; the tape-hiss loop is CC0 by stecman
-(Freesound 375984), via the DecenTron pack. The generated bank
-(`vibe-fmtron/samples_data.h`) is
+Sample sources (converted and processed at build time):
+
+- **Mellotron instruments** — Pianobook [DecenTron](https://www.pianobook.co.uk/packs/decentron/):
+  Mellotron recordings by **Taijiguy** (leisureland.us), packaged by **Stefano Garuti**
+- **Cassette drums** — Pianobook [Cassette Drums](https://www.pianobook.co.uk/packs/cassette-drums/)
+  by **Dan Keen**
+- **Tape instruments (EL GUITAR, PIANO, BASS GTR, AC GUITAR, SLIDE GTR, KALIMBA)** —
+  the **mojomills TAPE** packs by **Jordan Daniel Mills** (Freesound, recorded on a
+  Tascam Porta 02 mkII 4-track cassette; CC BY/CC0 per file — see `SAMPLE_SOURCES.md`)
+- **Tape hiss** — CC0 by **stecman** (Freesound 375984), via the DecenTron pack
+
+The generated bank (`vibe-fmtron/samples_data.h`) is
 **build output**, produced locally from your own library by
 `tools/gen_samples.py` and not committed to this repo; the released `.wasm`
 embeds loops derived from those samples. If you fork this project, use your

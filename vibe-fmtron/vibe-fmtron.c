@@ -80,7 +80,7 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
 #define PMIXS(t) (P_MIXS1 + (t))
 static const char *const MOTOR_MODES[3] = { "KEY", "AFTER", "FREE" };
 static const char *const SPEED_MODES[3] = { "1/2", "1X", "2X" };
-static const char *INST_CHOICES[24];                /* filled from VB_INSTS in vibe_on_init */
+static const char *INST_CHOICES[32];                /* filled from VB_INSTS in vibe_on_init (30 instruments max: 24 DecenTron + 6 mojomills) */
 static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument choices point at VB_INSTS names */
   { "master",  "Master",        0.0f, 1.0f,   0.8f,  "",   0, 0 },
   { "bpm",     "Tempo",         40.0f, 240.0f, 112.0f, "bpm", 0, 0 },
@@ -91,11 +91,11 @@ static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument c
   { "brk_motor",  "Motor wander",    0.0f, 1.0f, 0.0f, "", 0, 0 },
   { "motor_mode", "Motor mode",  0.0f, 2.0f,   0.0f,  "",   3, MOTOR_MODES },
   { "hiss",    "Tape hiss",     0.0f, 1.0f,   0.0f, "",  0, 0 },
-  { "instrument", "T1 Instrument", 0.0f, 23.0f, 0.0f, "", 24, 0 },
-  { "inst_t2", "T2 Instrument", 0.0f, 23.0f, 15.0f, "", 24, 0 },
-  { "inst_t3", "T3 Instrument", 0.0f, 23.0f, 7.0f,  "", 24, 0 },
-  { "inst_t4", "T4 Instrument", 0.0f, 23.0f, 12.0f, "", 24, 0 },
-  { "inst_t5", "T5 Instrument", 0.0f, 23.0f, 2.0f,  "", 24, 0 },
+  { "instrument", "T1 Instrument", 0.0f, 29.0f, 0.0f, "", 30, 0 },
+  { "inst_t2", "T2 Instrument", 0.0f, 29.0f, 15.0f, "", 30, 0 },
+  { "inst_t3", "T3 Instrument", 0.0f, 29.0f, 7.0f,  "", 30, 0 },
+  { "inst_t4", "T4 Instrument", 0.0f, 29.0f, 12.0f, "", 30, 0 },
+  { "inst_t5", "T5 Instrument", 0.0f, 29.0f, 2.0f,  "", 30, 0 },
   { "speed_t1", "T1 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
   { "speed_t2", "T2 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
   { "speed_t3", "T3 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
@@ -401,7 +401,7 @@ static void params_refresh(void)
   a_bpm = vibe_param_get(P_BPM);
   for (int t = 0; t < 5; t++) {
     int is2 = (int)(vibe_param_get(PINST(t)) + 0.5f);
-    a_tinst[t] = is2 < 0 ? 0 : (is2 > 23 ? 23 : is2);
+    a_tinst[t] = is2 < 0 ? 0 : (is2 >= VB_DRUM_INST ? VB_DRUM_INST - 1 : is2);
     int sp = (int)(vibe_param_get(PSPD(t)) + 0.5f);
     a_tspeed[t] = sp <= 0 ? 0.5f : (sp >= 2 ? 2.0f : 1.0f);   /* per-track tape speed 1/2, 1, 2 */
     a_vari[t] = 1.0f + vd_clamp(vibe_param_get(PVARI(t)), -10.0f, 10.0f) * 0.01f;
@@ -858,10 +858,12 @@ static int arr_mode, arr_cursor, arr_view0;   /* arrangement editor state (SEQ p
 static int lock_mode;                         /* SEQ lock/micro/fill editing mode */
 static int sound_cursor;                      /* SOUND page list cursor */
 static uint64_t save_due;
+static int ninst(void) { return VB_DRUM_INST; }   /* playable instruments (DecenTron + mojomills present in the bank) */
 static int inst_of_track(int t)
 {
   int v = (int)(vibe_param_get(PINST(t)) + 0.5f);
-  return v < 0 ? 0 : (v > 23 ? 23 : v);
+  int mx = ninst() - 1;
+  return v < 0 ? 0 : (v > mx ? mx : v);
 }
 static float spd_of_track(int t)
 {
@@ -901,7 +903,8 @@ static void cycle_len_track(int t, int dir)   /* pattern length 16/32/48/64 for 
 static void cycle_inst(int t, int dir)
 {
   int v = (int)(vibe_param_get(PINST(t)) + 0.5f) + dir;
-  v = ((v % 24) + 24) % 24;
+  int n = ninst();
+  v = ((v % n) + n) % n;
   vibe_param_set(PINST(t), (float)v);
   param_req++;
 }
@@ -917,7 +920,7 @@ static void enc_page(const vibe_event *e)    /* encoders on the SOUND / MIX / GL
   int dir = e->value >= 0 ? 1 : -1;
   int t = sel_trk < 5 ? sel_trk : 0;
   if (page == PG_SOUND) {
-    if (e->id == VE_DATA) sound_cursor = (sound_cursor + dir + 24) % 24;
+    if (e->id == VE_DATA) { int n = ninst(); sound_cursor = (sound_cursor + dir + n) % n; }
     else if (e->id == VE_1) {
       int v = (int)(vibe_param_get(PSPD(t)) + 0.5f) + dir;
       vibe_param_set(PSPD(t), (float)(((v % 3) + 3) % 3));
@@ -990,7 +993,7 @@ void vibe_on_init(float sample_rate)
 {
   SR = sample_rate;
   vibe_notes(VIBE_NOTES);
-  for (int i = 0; i < 24; i++) INST_CHOICES[i] = VB_INSTS[i].name;
+  for (int i = 0; i < VB_DRUM_INST && i < 32; i++) INST_CHOICES[i] = VB_INSTS[i].name;
   build_params();
   for (int t = 0; t < 5; t++) PARAMS_ALL[PINST(t)].choices = INST_CHOICES;
   vibe_params(PARAMS_ALL, P_COUNT);
@@ -1374,7 +1377,7 @@ void vibe_on_event(const vibe_event *e)
         } else if (y >= 90) {                                  /* tap an instrument: select it */
           int row = (y - 90) / 15, col = (x - 16) / 224;
           int idx = row * 2 + col;
-          if (col >= 0 && col < 2 && row >= 0 && row < 12 && idx < 24) {
+          if (col >= 0 && col < 2 && row >= 0 && row < 15 && idx < VB_DRUM_INST) {
             sound_cursor = idx;
             vibe_param_set(PINST(t), (float)idx);
             param_req++;
@@ -1790,8 +1793,8 @@ static void draw_sound_page(void)
   vg_text("VARI", 390, 72, VG_SMALL, MUTED, VG_LEFT);
   vg_text(vg_itoa((int)(vibe_param_get(PVARI(t)) + 0.5f), buf), 430, 72, VG_MED, INK, VG_LEFT);
   int cur = inst_of_track(t);
-  vg_round(12, 86, 456, 184, 8, 0x141126);
-  for (int i = 0; i < 24; i++) {
+  vg_round(12, 86, 456, VB_DRUM_INST > 24 ? 230 : 184, 8, 0x141126);
+  for (int i = 0; i < VB_DRUM_INST; i++) {
     int x = 16 + (i & 1) * 224, y = 90 + (i / 2) * 15;
     if (i == sound_cursor) vg_round(x - 4, y - 2, 216, 14, 4, LAV);
     vg_text(VB_INSTS[i].name, x + 2, y, VG_SMALL, i == sound_cursor ? 0x000000u : (i == cur ? ICE : MUTED), VG_LEFT);
