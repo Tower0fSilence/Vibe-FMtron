@@ -2,16 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # VIBE FMTRON sample bank generator. Adapted from FMtron's tools/gen_fmtron_samples.py
 # (FMtron is based on Felucca / SLOOP by Leo Kuroshita, GPL-3.0; wav/ADPCM helpers in sampleio.py).
-"""Build the VIBE FMTRON sample bank: 24 multisampled CC0 instruments + CC0 drums + tape hiss.
+"""Build the VIBE FMTRON sample bank: 33 multisampled CC0 instruments + CC0 drums + tape hiss.
 
-Unlike the FM-1 build (one A3 sample per instrument), Vibe FM has the memory for all 24 instruments
+Unlike the FM-1 build (one A3 sample per instrument), Vibe FM has the memory for all 33 instruments
 with several recorded roots each: up to 7 roots evenly spaced across each source's recorded range
-(the nearest root then plays within a few semitones, looped with the FMtron 250 ms equal-power
-crossfade). Output: vibe-fmtron/samples_data.h (gitignored build output):
+(the nearest root then plays within a few semitones, looped with 30 ms aligned predecessor morphs
+at both splices, as in FMtron's packer). Output: vibe-fmtron/samples_data.h (gitignored build output):
 
     VB_BLOB[]    IMA ADPCM payload (4 bit, low nibble first)
     VB_ZONES[]   vb_zone_t {off, n, ls, le, sr, root, looped, pred@ls, idx@ls}
-    VB_INSTS[]   vb_inst_t {name, z0, nz}   (24 instruments, then the drum kit, then tape hiss)
+    VB_INSTS[]   vb_inst_t {name, z0, nz}   (33 instruments, then the 6 drum kits, then tape hiss)
     VB_NINST, VB_DRUM_INST (index of the drum pseudo-instrument), VB_HISS_INST
 
 Sources (override the root with FMTRON_CC0; every source is CC0-1.0, see ../CLEARED_BANKS.md):
@@ -61,7 +61,7 @@ def _note_any(stem):
     return max(0, min(127, (int(m.group(3)) + 1) * 12 + pc))
 
 
-# (source folder under CC0, display name, file-name exclude) – the same 24 CC0 instruments as FMtron's editor catalog
+# (source folder under CC0, display name, file-name exclude) - a 33-instrument subset of FMtron's editor catalog
 CATALOG = [
     (f"{VS}/Woodwinds/Flute/susvib", "FLUTE", ""),
     (f"{VS}/Woodwinds/Oboe/Sus", "OBOE", ""),
@@ -278,7 +278,9 @@ def envelope_decays(x, sr):
 
 
 def pack_mellotron(x, sr, force_loop=False):
-    """Attack + crossfaded sustain loop -> (int16, (ls, le) or None). Same as FMtron."""
+    """Attack + crossfaded sustain loop -> (int16, (ls, le) or None), FMtron-style, except:
+    short clips shrink the attack/loop geometry instead of tiling to a fixed size, and
+    decaying envelopes stay one-shots (Vibe zones have no fixed slot geometry)."""
     if envelope_decays(x, sr) and not force_loop:
         s = x[:int(MELLO_ONESHOT_S * sr)]
         return to_i16(normalize_rms(s, MELLO_RMS)), None
@@ -297,46 +299,45 @@ def pack_mellotron(x, sr, force_loop=False):
         return math.sqrt(sum(t * t for t in v) / max(1, len(v)))
     def _coh(a0, b0, n):
         return math.sqrt(sum((x[a0 + i] - x[b0 + i]) ** 2 for i in range(n)) / n)
+    # (len(x) >= attack+loop_len+1 is invariant here: the shrink above and the early
+    # return guarantee it, so the search below always runs.)
     o = attack
-    if len(x) >= attack + loop_len:
-        best_sc, best_o = None, attack
-        wlen = int(0.25 * sr)
-        jf0 = min(int(0.03 * sr), attack)
-        r_atk = _srms(x[attack - wlen:attack])
-        for cand in range(jf0, min(attack, len(x) - loop_len) + 1, 80):
-            rs, re_ = _srms(x[cand:cand + wlen]), _srms(x[cand + loop_len - wlen:cand + loop_len])
-            if rs < 1e-9 or re_ < 1e-9:
-                continue
-            seam = abs(x[cand + loop_len - 1] - x[cand]) / rs
-            lev = abs(math.log(re_ / rs))
-            coh = _coh(cand + loop_len - jf0, cand - jf0, jf0) / rs
-            jlev = abs(math.log(rs / r_atk)) if (cand < attack and r_atk > 1e-9) else 0.0
-            jcoh = (_coh(attack - jf0, cand - jf0, jf0) / rs) if cand < attack else 0.0
-            sc = 0.3 * seam + coh + 0.7 * lev + 0.7 * jlev + 0.7 * jcoh
-            if best_sc is None or sc < best_sc:
-                best_sc, best_o = sc, cand
-        # conservative: only move if clearly better than plain continuous (o == attack)
-        if best_o != attack and best_sc is not None:
-            rs, re_ = _srms(x[attack:attack + wlen]), _srms(x[attack + loop_len - wlen:attack + loop_len])
-            base_sc = None
-            if rs > 1e-9 and re_ > 1e-9:
-                base_sc = (0.3 * abs(x[attack + loop_len - 1] - x[attack]) / rs
-                           + _coh(attack + loop_len - jf0, attack - jf0, jf0) / rs
-                           + 0.7 * abs(math.log(re_ / rs)))
-            if base_sc is None or best_sc > 0.7 * base_sc:
-                best_o = attack
-        o = best_o
-        y = list(x[:attack]) + list(x[o:o + loop_len])
-        if o < attack:
-            # aligned junction: morph attack tail into x[o-jf:o] (loop head's natural predecessor)
-            jf = min(int(0.03 * sr), xf, attack, o)
-            for i in range(jf):
-                t = (i + 1) / jf
-                a = math.cos(t * math.pi * 0.5)
-                b = math.sin(t * math.pi * 0.5)
-                y[attack - jf + i] = y[attack - jf + i] * a + x[o - jf + i] * b
-    else:
-        y = list(x[:attack + loop_len])
+    best_sc, best_o = None, attack
+    wlen = int(0.25 * sr)
+    jf0 = min(int(0.03 * sr), attack)
+    r_atk = _srms(x[attack - wlen:attack])
+    for cand in range(jf0, min(attack, len(x) - loop_len) + 1, 80):
+        rs, re_ = _srms(x[cand:cand + wlen]), _srms(x[cand + loop_len - wlen:cand + loop_len])
+        if rs < 1e-9 or re_ < 1e-9:
+            continue
+        seam = abs(x[cand + loop_len - 1] - x[cand]) / rs
+        lev = abs(math.log(re_ / rs))
+        coh = _coh(cand + loop_len - jf0, cand - jf0, jf0) / rs
+        jlev = abs(math.log(rs / r_atk)) if (cand < attack and r_atk > 1e-9) else 0.0
+        jcoh = (_coh(attack - jf0, cand - jf0, jf0) / rs) if cand < attack else 0.0
+        sc = 0.3 * seam + coh + 0.7 * lev + 0.7 * jlev + 0.7 * jcoh
+        if best_sc is None or sc < best_sc:
+            best_sc, best_o = sc, cand
+    # conservative: only move if clearly better than plain continuous (o == attack)
+    if best_o != attack and best_sc is not None:
+        rs, re_ = _srms(x[attack:attack + wlen]), _srms(x[attack + loop_len - wlen:attack + loop_len])
+        base_sc = None
+        if rs > 1e-9 and re_ > 1e-9:
+            base_sc = (0.3 * abs(x[attack + loop_len - 1] - x[attack]) / rs
+                       + _coh(attack + loop_len - jf0, attack - jf0, jf0) / rs
+                       + 0.7 * abs(math.log(re_ / rs)))
+        if base_sc is None or best_sc > 0.7 * base_sc:
+            best_o = attack
+    o = best_o
+    y = list(x[:attack]) + list(x[o:o + loop_len])
+    if o < attack:
+        # aligned junction: morph attack tail into x[o-jf:o] (loop head's natural predecessor)
+        jf = min(int(0.03 * sr), xf, attack, o)
+        for i in range(jf):
+            t = (i + 1) / jf
+            a = math.cos(t * math.pi * 0.5)
+            b = math.sin(t * math.pi * 0.5)
+            y[attack - jf + i] = y[attack - jf + i] * a + x[o - jf + i] * b
     ls = attack
     le = attack + loop_len - 1
     # Seam (as FMtron): 30 ms unscaled equal-power morph into the loop head's predecessor
@@ -431,8 +432,10 @@ class Bank:
         notes = sorted(by_note)
         if not notes:
             raise SystemExit(f"no note wavs in {CC0 / rel}")
-        if len(notes) > 1:                 # up to max_roots roots, evenly spaced across the recorded range
+        if len(notes) > 1 and max_roots > 1:   # up to max_roots roots, evenly spaced across the range
             idxs = sorted(set(round(i * (len(notes) - 1) / (max_roots - 1)) for i in range(max_roots)))
+        elif len(notes) > 1:                   # max_roots == 1: the middle recorded note
+            idxs = [(len(notes) - 1) // 2]
         else:
             idxs = [0]
         roots = [(notes[i], by_note[notes[i]][1]) for i in idxs]
@@ -472,8 +475,10 @@ class Bank:
         global MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S
         old = (MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S)
         MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = 0.30, 1.50, 0.200, 99.0
-        s_i16, loop = pack_mellotron(x, TAPE_RATE, force_loop=True)
-        MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = old
+        try:
+            s_i16, loop = pack_mellotron(x, TAPE_RATE, force_loop=True)
+        finally:
+            MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = old
         z0 = len(self.zones)
         self.add_zone(s_i16, loop, TAPE_RATE, 60)
         self.insts.append(("TAPE HISS", z0, 1))
@@ -482,7 +487,7 @@ class Bank:
     def header(self):
         blob = bytes(self.blob)
         L = ["/* generated by tools/gen_samples.py – VIBE FMTRON sample bank (build output, gitignored)",
-             f" * 33 multisampled CC0 instruments (up to 7 roots each) + CC0 drums + tape hiss.",
+             f" * {len(CATALOG)} multisampled CC0 instruments (up to 7 roots each) + CC0 drums + tape hiss.",
              " * IMA ADPCM, low nibble first. pred/idx = decoder state at the loop start (zone restart). */",
              "#pragma once", "#include <stdint.h>", "",
              "typedef struct {",

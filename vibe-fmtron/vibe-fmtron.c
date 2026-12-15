@@ -2,16 +2,17 @@
  * VIBE FMTRON – a Mellotron-style tape rompler groovebox for VIBE FM, ported from FMtron (FM-1).
  *
  * FMtron is based on Felucca / SLOOP by Leo Kuroshita (@kurogedelic), Hügelton Instruments (GPL-3.0).
- * Tape instruments: DecenTron library samples (user-owned; the generated sample bank is built locally
- * by tools/gen_samples.py and is not part of this repo – see README). Cassette drums likewise converted.
+ * Tape instruments: 33 multisampled CC0-1.0 sources (VSCO 2 CE / VCSL + CC0 extras, see
+ * CLEARED_BANKS.md); the generated sample bank is built locally by tools/gen_samples.py and is
+ * not part of this repo. Six CC0 drum kits (TAPE/ETHNIC/ORCHESTRAL/FOUND/GHANA/RUSTY) likewise.
  * Built with the VIBE FM SDK (Apache-2.0, (C) 2026 Sven Trogus); the note-queue / two-flow patterns
  * follow the SDK examples (example-synth).
  *
  * M0: playable voices + Broken Machine (below). M1: the multisample bank (tools/gen_samples.py):
- * all 24 DecenTron instruments, 7 recorded roots each (every 6 semitones, IMA ADPCM at 16 kHz,
- * crossfaded loops with stored loop-restart decoder state), Cassette drums and the tape-hiss loop
- * are generated into samples_data.h; voices play the nearest root. M2: the 6-track groovebox
- * (5 tape tracks with per-track instrument + 1/2-1-2x tape speed, Cassette drums, audio-in tape
+ * 33 CC0 instruments, up to 7 recorded roots each (IMA ADPCM at 16 kHz, crossfaded loops with
+ * stored loop-restart decoder state), six drum kits and the tape-hiss loop are generated into
+ * samples_data.h; voices play the nearest root. M2: the 6-track groovebox
+ * (5 tape tracks with per-track instrument + 1/2-1-2x tape speed, 1 drum track, audio-in tape
  * track), SEQ page (keys/pads/touch/encoders), internal transport following the DAW song position
  * when a host plays, MIDI out per track, SDK-11 mixer parameters, patterns in vibe_store.
  */
@@ -246,11 +247,9 @@ static void build_params(void)
   for (int t = 0; t < 6; t++) {
     char id[20] = { 'r', 'e', 'v', '_', 't', (char)('1' + t), 0 };
     char nm[28]; xcopy(nm, "T", 28);
-    if (t < 5) { nm[1] = (char)('1' + t); nm[2] = 0; xcopy(gp, "T", 18); gp[1] = (char)('1' + t); }
-    else { xcopy(nm, "Drums", 28); xcopy(gp, "DRUMS", 18); }
+    if (t < 5) { nm[1] = (char)('1' + t); nm[2] = 0; xtn(gp, "T", t, "· FX"); }
+    else { xcopy(nm, "Drums", 28); xcopy(gp, "DRUMS · FX", 18); }
     int L = t < 5 ? 2 : 5;
-    xtn(gp, t < 5 ? "T" : "DRUMS", t < 5 ? t : 0, "· FX");
-    if (t == 5) xcopy(gp, "DRUMS · FX", 18);
     xcopy(nm + L, " Rev Send", 28 - L);
     xadd(PREV(t), id, nm, gp, 0.0f, 1.0f, t == 5 ? 0.15f : 0.25f, "", 0, 0);
     id[0] = 'd'; id[1] = 'l'; id[2] = 'y';
@@ -278,7 +277,7 @@ static void build_params(void)
   xadd(P_DRUMKIT, "drum_kit", "Drum Kit", "DRUMS · KIT", 0.0f, 5.0f, 0.0f, "", 6, DRUMKIT_MODES);
 }
 static volatile uint32_t param_req = 1;             /* control flow counts up; audio compares */
-static float mir_brk[4], mir_glob[3], mir_mix;       /* FOCUS/click mirrors: vf_value edits these, VF_CHANGED writes the parameter */
+static float mir_brk[4], mir_glob[3];       /* FOCUS/click mirrors: vf_value edits these, VF_CHANGED writes the parameter */
 static float mir_env[4], mir_lfo[2], mir_arp, mir_snd[2], mir_fx2[2], mir_dial[4], mir_tape[4];
 
 /* ---- voices (audio flow only) -------------------------------------------------------------------- */
@@ -300,7 +299,7 @@ typedef struct {
   float wow_phase, flut_phase; /* per-track tape-character phases (turns, random start per voice) */
   float wear_jit;              /* smoothed random pitch jitter (wear) */
   int trk;                     /* mixer track: 0..4 tape, 5 drums */
-  int src;                     /* 0 = live keys, 1 = sequencer */
+  int src;                     /* 0 = live keys, 1 = sequencer, 2 = ARP */
   const vb_zone_t *z;          /* the multisample zone being played */
   float fpos;                  /* fractional position in stored samples */
   int ipos;                    /* integer position of s_cur */
@@ -354,7 +353,13 @@ static float voice_sample(voice *v, float inc)    /* advance by inc stored sampl
       fr = v->fpos - (float)v->ipos;
     } else {
       v->s_cur = v->s_nxt;
-      v->s_nxt = ima_next(v);
+      if (z->looped && (uint32_t)v->ipos >= z->le) {
+        /* s_cur is the last loop sample: prime s_nxt with the wrapped first loop sample
+           (decoded from the stored loop-start state) so this interval interpolates
+           le -> ls instead of fading to 0. The restart below re-primes identically. */
+        v->spos = z->ls; v->pred = z->pred; v->idx = z->idx;
+        v->s_nxt = ima_next(v);
+      } else v->s_nxt = ima_next(v);
     }
   }
   return (v->s_cur + (v->s_nxt - v->s_cur) * fr) * (1.0f / 32768.0f);
@@ -373,7 +378,7 @@ static float a_mixlev[6], a_mixpan[6];
 static int a_audible[6];                     /* mixer mute/solo result, per track */
 static float a_env[5][4], a_lfor[5], a_lfod[5], a_arpr[5], a_arpg[5], a_sendrev[6], a_senddly[6];
 static float a_sat[5], a_satdrv[5], a_satgain[5], a_wow[5], a_flut[5], a_wear[5];  /* per-track tape character */
-static int a_drumkit;                     /* audio cache: the selected rhythm section (0 TAPE .. 3 FOUND) */
+static int a_drumkit;                     /* audio cache: the selected rhythm section (0..5: see DRUMKIT_MODES) */
 static float wear_drop[5], wear_pop[5];   /* per-track wear dropout/crackle envelopes (audio flow) */
 static int a_arpm[5], a_arpoct[5], a_song;
 static float a_revmix, a_dlytime, a_dlyfb, a_dlymix, a_lpv[6];
@@ -579,12 +584,14 @@ static void queue_push(int kind, int note, float vel, int inst, float speed, int
   qw = w + 1;
 }
 
-/* ---- the pattern (16 steps x 5 tape tracks + drums) ---------------------------------------------- */
-/* Two flows: the control flow edits pat_buf[pat_edit] and publishes it (pat_pub, seq_req counted up);
- * the audio flow copies the published buffer into pat_live at the next bar line. Edits therefore take
- * musical effect from the next bar, and the audio never reads a half-edited pattern. */
-/* a step: on/note/vel, parameter locks (bit1 tune semitones, bit2 level %, bit4 filter %),
- * micro nudge (1/8-step units, -8..+7) and fill condition (0 always, 1 fill bar only, 2 not in fill) */
+/* ---- the pattern (up to 64 steps x 5 tape tracks + drums, sections A-D) -------------------------- */
+/* Two flows: the control flow edits pat_scratch; pat_flush publishes it into secs[sec_edit]
+ * (pat_req/pat_pub_req handshake). The audio flow copies the playing section into pat_live at
+ * the next bar line, so edits take musical effect from the next bar. (If the edited section is
+ * the playing one, the flush copy and the bar copy can race: one bar may start from a mixed
+ * pattern -- benign, both halves are valid patterns.) */
+/* a step: on/note/vel, parameter locks (tune/level/filter locked per step), micro nudge
+ * (1/8-step units, -8..+7) and fill condition (0 always, 1 fill bar only, 2 not in fill) */
 typedef struct { uint8_t on, note, vel, lock; int8_t tune; uint8_t level, filt; int8_t micro; uint8_t fill; } pstep_t;
 #define NSTEPS_MAX 64
 typedef struct { pstep_t t[5][NSTEPS_MAX]; uint16_t drum[NSTEPS_MAX]; int8_t dmicro[NSTEPS_MAX];
@@ -657,12 +664,14 @@ static int pat_parse(const uint8_t *b, int n, pattern_t *p)   /* v3, v2 and v1 (
     p->dlen = pat_len_ok(b[k]) ? b[k++] : (k++, 16);
     for (int t = 0; t < 5; t++) for (int s = 0; s < NSTEPS_MAX; s++) {
       pstep_t *st = &p->t[t][s];
-      st->on = b[k] != 0; st->note = b[k + 1] > 127 ? 60 : b[k + 1]; st->vel = b[k + 2]; st->lock = b[k + 3];
-      st->tune = (int8_t)b[k + 4]; st->level = b[k + 5]; st->filt = b[k + 6];
-      st->micro = (int8_t)b[k + 7]; st->fill = b[k + 8] > 2 ? 0 : b[k + 8]; k += 9;
+      st->on = b[k] != 0; st->note = b[k + 1] > 127 ? 60 : b[k + 1]; st->vel = b[k + 2] > 127 ? 127 : b[k + 2]; st->lock = b[k + 3];
+      st->tune = (int8_t)b[k + 4]; st->tune = st->tune < -24 ? -24 : (st->tune > 24 ? 24 : st->tune);
+      st->level = b[k + 5] > 127 ? 127 : b[k + 5]; st->filt = b[k + 6];
+      st->micro = (int8_t)b[k + 7]; st->micro = st->micro < -8 ? -8 : (st->micro > 7 ? 7 : st->micro);
+      st->fill = b[k + 8] > 2 ? 0 : b[k + 8]; k += 9;   /* load clamps mirror the editor ranges (tune +-24, micro -8..7, vel/level <= 127) */
     }
     for (int s = 0; s < NSTEPS_MAX; s++) { p->drum[s] = (uint16_t)(b[k] | b[k + 1] << 8); k += 2; }
-    for (int s = 0; s < NSTEPS_MAX; s++) p->dmicro[s] = (int8_t)b[k++];
+    for (int s = 0; s < NSTEPS_MAX; s++) { int8_t v = (int8_t)b[k++]; p->dmicro[s] = v < -8 ? -8 : (v > 7 ? 7 : v); }
     for (int s = 0; s < NSTEPS_MAX; s++) p->drumfill[s] = b[k++] > 2 ? 0 : b[k - 1];
     return 1;
   }
@@ -672,7 +681,7 @@ static int pat_parse(const uint8_t *b, int n, pattern_t *p)   /* v3, v2 and v1 (
     for (int t = 0; t < 5; t++) p->len[t] = pat_len_ok(b[k]) ? b[k++] : (k++, 16);
     p->dlen = pat_len_ok(b[k]) ? b[k++] : (k++, 16);
     for (int t = 0; t < 5; t++) for (int s = 0; s < NSTEPS_MAX; s++) {
-      p->t[t][s].on = b[k] != 0; p->t[t][s].note = b[k + 1] > 127 ? 60 : b[k + 1]; p->t[t][s].vel = b[k + 2]; k += 3;
+      p->t[t][s].on = b[k] != 0; p->t[t][s].note = b[k + 1] > 127 ? 60 : b[k + 1]; p->t[t][s].vel = b[k + 2] > 127 ? 127 : b[k + 2]; k += 3;
     }
     for (int s = 0; s < NSTEPS_MAX; s++) { p->drum[s] = (uint16_t)(b[k] | b[k + 1] << 8); k += 2; }
     return 1;
@@ -683,7 +692,7 @@ static int pat_parse(const uint8_t *b, int n, pattern_t *p)   /* v3, v2 and v1 (
     for (int t = 0; t < 5; t++) p->len[t] = 16;
     p->dlen = 16;
     for (int t = 0; t < 5; t++) for (int s = 0; s < 16; s++) {
-      p->t[t][s].on = b[k] != 0; p->t[t][s].note = b[k + 1] > 127 ? 60 : b[k + 1]; p->t[t][s].vel = b[k + 2]; k += 3;
+      p->t[t][s].on = b[k] != 0; p->t[t][s].note = b[k + 1] > 127 ? 60 : b[k + 1]; p->t[t][s].vel = b[k + 2] > 127 ? 127 : b[k + 2]; k += 3;
     }
     for (int s = 0; s < 16; s++) { p->drum[s] = (uint16_t)(b[k] | b[k + 1] << 8); k += 2; }
     return 1;
@@ -733,14 +742,14 @@ static void pat_load(void)                          /* vibe_on_init: alone, befo
       pat_parse(b, n, &secs[i]);
   }
   {                                                 /* the song arrangement ("song.bin") */
-    uint8_t sb[34];
+    uint8_t sb[38];                                 /* 6 header bytes + 16 entries x 2 */
     int n = vibe_store_read("song.bin", sb, sizeof sb);
     static const uint8_t defsec[4] = { 0, 1, 2, 3 };
     arr_count = 4; arr_loop = 1;
     for (int i = 0; i < 4; i++) { arr_ent[i].sec = defsec[i]; arr_ent[i].bars = 4; }
     if (n >= 4 && sb[0] == 'S' && sb[1] == 'N' && sb[2] == 'G' && sb[3] == '1') {
       int c = sb[4];
-      if (c >= 1 && c <= 16) {
+      if (c >= 1 && c <= 16 && n >= 6 + 2 * c) {
         arr_count = c; arr_loop = sb[5] != 0;
         for (int i = 0; i < c; i++) {
           arr_ent[i].sec = sb[6 + 2 * i] & 3;
@@ -755,7 +764,7 @@ static void pat_load(void)                          /* vibe_on_init: alone, befo
 }
 static void song_save(void)
 {
-  uint8_t sb[34];
+  uint8_t sb[38];                                 /* 6 header bytes + 16 entries x 2 (was 34: 4-byte stack overflow) */
   sb[0] = 'S'; sb[1] = 'N'; sb[2] = 'G'; sb[3] = '1';
   sb[4] = (uint8_t)arr_count; sb[5] = (uint8_t)arr_loop;
   for (int i = 0; i < 16; i++) { sb[6 + 2 * i] = arr_ent[i].sec; sb[7 + 2 * i] = arr_ent[i].bars; }
@@ -895,7 +904,7 @@ static int arr_mode, arr_cursor, arr_view0;   /* arrangement editor state (SEQ p
 static int lock_mode;                         /* SEQ lock/micro/fill editing mode */
 static int sound_cursor;                      /* SOUND page list cursor */
 static uint64_t save_due;
-static int ninst(void) { return VB_DRUM_INST; }   /* playable instruments (DecenTron + mojomills present in the bank) */
+static int ninst(void) { return VB_DRUM_INST; }   /* playable instruments in the bank (drum kits follow) */
 static int inst_of_track(int t)
 {
   int v = (int)(vibe_param_get(PINST(t)) + 0.5f);
@@ -965,7 +974,7 @@ static void transport_set(int on)
   if (on) { vibe_tempo_set(vibe_param_get(P_BPM)); vibe_transport_out(1); }
   else vibe_transport_out(0);
 }
-static void enc_page(const vibe_event *e)    /* encoders on the SOUND / MIX / GLOBAL / PATTERN pages */
+static void enc_page(const vibe_event *e)    /* encoders on the non-PLAY/SEQ pages (SOUND/ENV/LFO/ARP/FX) */
 {
   int dir = e->value >= 0 ? 1 : -1;
   int t = sel_trk < 5 ? sel_trk : 0;
@@ -1020,16 +1029,11 @@ static void enc_page(const vibe_event *e)    /* encoders on the SOUND / MIX / GL
     }
   } else if (page == PG_FX) {
     if (e->id >= VE_1 && e->id <= VE_4) bump_param(P_BFILT + e->id, e->value);
-    else if (e->id == VE_A) {
-      sel_trk = (sel_trk + dir + 6) % 6;
-      vibe_param_set(P_MIXSEL, (float)(sel_trk + 1));
-      param_req++;
-    } else if (e->id == VE_B) bump_param(P_MOTMODE, e->value >= 0 ? 1.0f : -1.0f);
     else if (e->id == VE_A || e->id == VE_DATA) {
       sel_trk = (sel_trk + dir + 6) % 6;
       vibe_param_set(P_MIXSEL, (float)(sel_trk + 1));
       param_req++;
-    }
+    } else if (e->id == VE_B) bump_param(P_MOTMODE, e->value >= 0 ? 1.0f : -1.0f);
   }
 }
 static void bump_param(int p, float detents)
@@ -1075,10 +1079,6 @@ void vibe_on_event(const vibe_event *e)
   if (r != VF_NO) {
     if (r == VF_CHANGED) {
       if (fid >= 1 && fid <= 4) vibe_param_set(P_BFILT + fid - 1, mir_brk[fid - 1]);       /* BROKEN bars */
-      else if (fid >= 11 && fid <= 13) {
-        static const int gp[3] = { P_MASTER, P_HISS, P_AUXIN };
-        vibe_param_set(gp[fid - 11], mir_glob[fid - 11]);                                   /* GLOBAL bars */
-      } else if (fid == 21) vibe_param_set(PMIXL(sel_trk), mir_mix);                        /* PLAY level */
       else if (fid >= 31 && fid <= 34) {
         static const int eoff[4] = { 0, 5, 10, 15 };
         vibe_param_set(PENVA(sel_trk < 5 ? sel_trk : 0) + eoff[fid - 31], mir_env[fid - 31]);
@@ -1438,10 +1438,10 @@ void vibe_on_event(const vibe_event *e)
           float v = vibe_param_get(PVARI(t)) + 1.0f;
           vibe_param_set(PVARI(t), v > 10.0f ? -10.0f : v);
           param_req++;
-        } else if (y >= 90) {                                  /* tap an instrument: select it */
-          int row = (y - 90) / 15, col = (x - 16) / 224;
-          int idx = row * 2 + col;
-          if (col >= 0 && col < 2 && row >= 0 && row < 15 && idx < VB_DRUM_INST) {
+        } else if (y >= 90) {                                  /* tap an instrument: select it (3-col grid, as drawn) */
+          int row = (y - 92) / 19, col = (x - 16) / 152;
+          int idx = row * 3 + col;
+          if (col >= 0 && col < 3 && row >= 0 && row < 11 && idx < VB_DRUM_INST) {
             sound_cursor = idx;
             vibe_param_set(PINST(t), (float)idx);
             param_req++;
@@ -1683,7 +1683,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
       sf = vd_svf_tick(&v->fl, v->clp, sf).lp;
       if (v->trk < 5 && a_sat[v->trk] > 0.001f) sf = vd_tanh(sf * a_satdrv[v->trk]) * a_satgain[v->trk];  /* per-track saturation */
       float e = vd_env_next(&v->env);
-      if (!v->z->looped && v->spos >= v->z->n && v->env.stage == 1) vd_env_gate(&v->env, 0); /* one-shot spent */
+      if (!v->z->looped && v->spos >= v->z->n) vd_env_gate(&v->env, 0); /* one-shot spent: release from any stage, else drum voices leak forever (stage 2 never self-terminates) */
       tsum[v->trk] += sf * e * v->vel * 0.9f;
     }
     for (int t = 0; t < 5; t++) {                        /* per-track wear: dropout dips + crackle pops */
@@ -1778,15 +1778,6 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
 #define LAV 0x8B88B8u
 #define ICE 0xA8D8EAu
 #define CELL 0x1B1830u
-static void bar_row(int y, const char *name, float v, int enc)
-{
-  char buf[16];
-  vg_text(name, 16, y, VG_MED, MUTED, VG_LEFT);
-  vg_rect(150, y + 3, 240, 13, CELL);
-  vg_rect(150, y + 3, (int)(240.0f * vd_clamp(v, 0.0f, 1.0f)), 13, LAV);
-  vg_text(vg_ftoa(v * 100.0f, 0, buf), 400, y, VG_MED, INK, VG_LEFT);
-  vibe_led_ring(enc, v, 0);
-}
 static const char *const TAB_NAMES[7] = { "PLAY", "SOUND", "ENV", "LFO", "ARP", "FX", "SEQ" };
 static void draw_tabs(void)                   /* y 41-67, tappable (the event mirrors this geometry) */
 {
@@ -1882,16 +1873,16 @@ static void draw_sound_page(void)
   vg_text("VARI", 390, 72, VG_SMALL, MUTED, VG_LEFT);
   vg_text(vg_itoa((int)(vibe_param_get(PVARI(t)) + 0.5f), buf), 430, 72, VG_MED, INK, VG_LEFT);
   int cur = inst_of_track(t);
-  vg_round(12, 86, 456, VB_DRUM_INST > 24 ? 230 : 184, 8, 0x141126);
-  for (int i = 0; i < VB_DRUM_INST; i++) {
-    int x = 16 + (i & 1) * 224, y = 90 + (i / 2) * 15;
-    if (i == sound_cursor) vg_round(x - 4, y - 2, 216, 14, 4, LAV);
+  vg_round(12, 86, 456, 216, 8, 0x141126);
+  for (int i = 0; i < VB_DRUM_INST; i++) {          /* 3 columns x 11 rows: all 33 fit on screen */
+    int x = 16 + (i % 3) * 152, y = 92 + (i / 3) * 19;
+    if (i == sound_cursor) vg_round(x - 4, y - 2, 148, 17, 4, LAV);
     vg_text(VB_INSTS[i].name, x + 2, y, VG_SMALL, i == sound_cursor ? 0x000000u : (i == cur ? ICE : MUTED), VG_LEFT);
   }
-  vg_text("DATA browse · tap or ENTER/F5 select · ENC1 speed · ENC2 varispeed · A track", 16, 266, VG_SMALL, MUTED, VG_LEFT);
+  vg_text("DATA browse · tap or ENTER/F5 select · ENC1 speed · ENC2 varispeed · A track", 16, 306, VG_SMALL, MUTED, VG_LEFT);
   vf_begin();
-  vf_encoder(VE_DATA, 16 + (sound_cursor & 1) * 224, 90 + (sound_cursor / 2) * 15, 216, 14);
-  vf_key(VB_ENTER, 16 + (sound_cursor & 1) * 224, 90 + (sound_cursor / 2) * 15, 216, 14);
+  vf_encoder(VE_DATA, 12 + (sound_cursor % 3) * 152, 90 + (sound_cursor / 3) * 19, 148, 17);
+  vf_key(VB_ENTER, 12 + (sound_cursor % 3) * 152, 90 + (sound_cursor / 3) * 19, 148, 17);
   vf_end(ICE);
   pad_lights();
 }
@@ -2313,7 +2304,6 @@ static void draw_seq_page(void)
     for (int i = 0; i < 4 && arr_view0 + i < arr_count; i++) {
       int ent = arr_view0 + i, y = 216 + i * 15;
       char lb[12];
-      lb[0] = (char)('1' + ent / 10); if (ent < 10) lb[0] = (char)('1' + ent - 1 + 1);
       lb[0] = (char)('0' + (ent + 1) / 10); lb[1] = (char)('0' + (ent + 1) % 10); lb[2] = '.';
       lb[3] = ' '; lb[4] = (char)('A' + arr_ent[ent].sec); lb[5] = ' '; lb[6] = 'x';
       int b = arr_ent[ent].bars;

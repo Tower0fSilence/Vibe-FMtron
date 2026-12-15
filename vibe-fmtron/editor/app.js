@@ -2,6 +2,11 @@
 // VIBE FMTRON Editor page: everything through window.vibe (see EDITOR-PAGE.md). The firmware is the
 // truth: parameters via vibe.set, notes via vibe.note, pattern/transport via vibe.send([cmd, ...]).
 (async () => {
+  if (typeof vibe === 'undefined') {           /* opened standalone, without the host bridge */
+    const m = document.getElementById('bpmv');
+    if (m) m.textContent = 'Editor bridge unavailable — open via the Vibe host';
+    return;
+  }
   await vibe.ready;
   const $ = (id) => document.getElementById(id);
   const P = (id) => vibe.byId(id);
@@ -9,7 +14,7 @@
   const plain = (p, n) => p.min + n * (p.max - p.min);
 
   let sel = 0;                 // selected track 0..5 (from mix_select)
-  const tapeSel = () => (sel < 5 ? sel : 0);
+  const tapeSel = () => (sel < 5 ? sel : -1);   // -1 on DRMS: tape ENV/character/instrument controls unbind (no silent T1 edit)
 
   // ---- sliders bound to parameters (rebindable for the per-track pages) ----
   const bindings = [];
@@ -20,16 +25,16 @@
     bindings.push(b);
     return b;
   }
-  const fixed = {};
   for (const id of ['brk_filter', 'brk_sat', 'brk_noise', 'brk_motor', 'hiss', 'aux_in'])
-    fixed[id] = bind(id, () => P(id));
-  const bpmB = bind('bpm', () => P('bpm')), masterB = bind('master', () => P('master'));
-  const envB = ['envA', 'envD', 'envS', 'envR'].map((el, i) =>
-    bind(el, () => P('t' + (tapeSel() + 1) + '_' + ['a', 'd', 's', 'r'][i])));
-  const tapeB = ['tSat', 'tWow', 'tFlut', 'tWear'].map((el, i) =>
-    bind(el, () => P(['sat_t', 'wow_t', 'flut_t', 'wear_t'][i] + (tapeSel() + 1))));
-  const revB = bind('revSend', () => P('rev_t' + (sel + 1)));
-  const dlyB = bind('dlySend', () => P('dly_t' + (sel + 1)));
+    bind(id, () => P(id));
+  const bpmB = bind('bpm', () => P('bpm'));
+  bind('master', () => P('master'));
+  ['envA', 'envD', 'envS', 'envR'].forEach((el, i) =>
+    bind(el, () => tapeSel() >= 0 ? P('t' + (tapeSel() + 1) + '_' + ['a', 'd', 's', 'r'][i]) : undefined));
+  ['tSat', 'tWow', 'tFlut', 'tWear'].forEach((el, i) =>
+    bind(el, () => tapeSel() >= 0 ? P(['sat_t', 'wow_t', 'flut_t', 'wear_t'][i] + (tapeSel() + 1)) : undefined));
+  bind('revSend', () => P('rev_t' + (sel + 1)));
+  bind('dlySend', () => P('dly_t' + (sel + 1)));
 
   function refreshBindings() { for (const b of bindings) b.p = b.getParam(); }
 
@@ -48,11 +53,11 @@
 
   // ---- instrument + motor-mode selects ----
   const instSel = $('instSel'), motorSel = $('motorMode');
-  const instP = () => P(tapeSel() === 0 ? 'instrument' : 'inst_t' + (tapeSel() + 1));
-  for (const c of (instP().choices || [])) { const o = document.createElement('option'); o.textContent = c; instSel.appendChild(o); }
-  instSel.addEventListener('change', () => vibe.set(instP().i, instSel.selectedIndex));
-  for (const c of (P('motor_mode').choices || [])) { const o = document.createElement('option'); o.textContent = c; motorSel.appendChild(o); }
-  motorSel.addEventListener('change', () => vibe.set(P('motor_mode').i, motorSel.selectedIndex));
+  const instP = () => tapeSel() === 0 ? P('instrument') : (tapeSel() > 0 ? P('inst_t' + (tapeSel() + 1)) : undefined);
+  for (const c of (instP()?.choices || [])) { const o = document.createElement('option'); o.textContent = c; instSel.appendChild(o); }
+  instSel.addEventListener('change', () => { const p = instP(); if (p && p.i >= 0) vibe.set(p.i, instSel.selectedIndex); });
+  for (const c of (P('motor_mode')?.choices || [])) { const o = document.createElement('option'); o.textContent = c; motorSel.appendChild(o); }
+  motorSel.addEventListener('change', () => { const p = P('motor_mode'); if (p && p.i >= 0) vibe.set(p.i, motorSel.selectedIndex); });
   const drumKitSel = $('drumKitSel');
   for (const c of (P('drum_kit')?.choices || [])) { const o = document.createElement('option'); o.textContent = c; drumKitSel.appendChild(o); }
   drumKitSel.addEventListener('change', () => vibe.set(P('drum_kit').i, drumKitSel.selectedIndex));
@@ -108,20 +113,24 @@
     const ns = Math.round(v[P('mix_select').i]) - 1;
     if (ns >= 0 && ns < 6 && ns !== sel) { sel = ns; refreshBindings(); vibe.send([9]); }
     chipBtns.forEach((b, t) => b.classList.toggle('on', t === sel));
-    instSel.selectedIndex = Math.round(v[instP().i]);
-    motorSel.selectedIndex = Math.round(v[P('motor_mode').i]);
+    for (const id of ['envA', 'envD', 'envS', 'envR', 'tSat', 'tWow', 'tFlut', 'tWear']) { const el = $(id); if (el) el.disabled = tapeSel() < 0; }
+    instSel.disabled = tapeSel() < 0;
+    { const p = instP(); if (p && p.i >= 0 && v[p.i] !== undefined) instSel.selectedIndex = Math.round(v[p.i]); }
+    { const p = P('motor_mode'); if (p && p.i >= 0 && v[p.i] !== undefined) motorSel.selectedIndex = Math.round(v[p.i]); }
     if (P('drum_kit')?.i >= 0) drumKitSel.selectedIndex = Math.round(v[P('drum_kit').i]);
     for (const b of bindings) {
       if (b.p && b.p.i >= 0 && v[b.p.i] !== undefined && document.activeElement !== b.el)
         b.el.value = Math.round(norm(b.p, v[b.p.i]) * 1000);
     }
-    $('bpmv').textContent = Math.round(v[bpmB.p.i]);
+    if (bpmB.p && bpmB.p.i >= 0 && v[bpmB.p.i] !== undefined) $('bpmv').textContent = Math.round(v[bpmB.p.i]);
   });
 
   // ---- pattern snapshot + playing state (poll) ----
   vibe.onData((d) => {
     if (d[0] === 9) {
       const t = d[1], len = d[2];
+      window.__lane = d[3] & 15;                 /* firmware owns sel_lane: sync the displayed lane */
+      laneRow.children.forEach((b, lane) => b.classList.toggle('on', lane === window.__lane));
       $('lenLabel').textContent = sel === 5 ? '(drums, len ' + len + ')' : '(len ' + len + ')';
       for (let s = 0; s < 64; s++) {
         const c = cells[s], o = 4 + s * 3;

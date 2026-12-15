@@ -17,6 +17,7 @@
 //         without it – a job that leans on another's memory gives a different hash (what parallel cores would hear)
 // output: audio.wav, the shots as PNG, cue.wav (with "cue"), and midi.json (SDK 9: what the firmware sent – [{"t": seconds, "bytes": [..]}]) when it sent any
 import fs from 'fs';
+import path from 'path';
 import zlib from 'zlib';
 import { MediaHost } from './media-host.mjs';
 const [, , wasmFile, scriptFile, outDir = '.', rateArg] = process.argv;
@@ -25,9 +26,9 @@ const sr = rateArg ? +rateArg : 48000, block = 128;
 let inst;
 const logs = [], requests = [], files = new Map();
 let inAudio = false, mediaInAudio = 0;
-const storeDir = script.store ? (script.store.startsWith('/') ? script.store : scriptFile.replace(/[^/]*$/, '') + script.store) : null;
-const mediaSrc = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => { const d = v.dir === '@out' ? `${outDir}/media-${k}` : v.dir && (v.dir.startsWith('/') ? v.dir : scriptFile.replace(/[^/]*$/, '') + v.dir); if (v.dir === '@out') fs.mkdirSync(d, { recursive: true }); return [k, { ...v, dir: d }]; }));
-const media = new MediaHost({ fw: wasmFile.replace(/^.*\//, '').replace(/\.wasm$/, ''), sources: mediaSrc(script.media), pending: script.media_pending ?? 1 });
+const storeDir = script.store ? (path.isAbsolute(script.store) ? script.store : path.join(path.dirname(scriptFile), script.store)) : null;
+const mediaSrc = (m) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => { const d = v.dir === '@out' ? `${outDir}/media-${k}` : v.dir && (path.isAbsolute(v.dir) ? v.dir : path.join(path.dirname(scriptFile), v.dir)); if (v.dir === '@out') fs.mkdirSync(d, { recursive: true }); return [k, { ...v, dir: d }]; }));
+const media = new MediaHost({ fw: path.basename(wasmFile).replace(/\.wasm$/, ''), sources: mediaSrc(script.media), pending: script.media_pending ?? 1 });
 if (storeDir) { fs.mkdirSync(storeDir, { recursive: true }); for (const n of fs.readdirSync(storeDir, { recursive: true })) if (fs.statSync(storeDir + '/' + n).isFile()) files.set(n.split(/[\\/]/).join('/'), fs.readFileSync(storeDir + '/' + n)); }   // (SDK 4: folders)
 inst = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(wasmFile)), { env: {
   vibe_host_log: (p, n) => logs.push(Buffer.from(inst.exports.memory.buffer, p, n).toString()),

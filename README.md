@@ -14,7 +14,7 @@ vendored under `sdk/`).
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/cheat.html"><b>Cheat sheet</b></a> ·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/emulator.html"><b>Emulator</b></a> ·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/editor.html"><b>Editor &amp; Installer</b></a> ·
-<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.12.0"><b>Download v0.12.0</b></a>
+<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.12.1"><b>Download v0.12.1</b></a>
 </p>
 
 ## Vibe FM additions
@@ -45,10 +45,10 @@ Everything below is only possible (or much better) on VIBE FM:
 - **Custom Editor page**: a full playable surface in the plugin/emulator
   Editor view (transport, track/instrument selectors, clickable 64-step
   grid, drum lanes, 2-octave keyboard, Broken/ENV/send/tape-character sliders, mirrored
-  device display) — see `editor/`.
+  device display) — see `vibe-fmtron/editor/`.
 - **Cheat sheet**: [`cheat.html`](cheat.html) — the dedicated control sheet
   shown beside the device in the emulator (and summarized on the Editor page).
-- **DAW integration**: 146 named parameters with Editor cards (incl. the
+- **DAW integration**: 147 named parameters with Editor cards (incl. the
   SDK-11 mixer: `mix_<n>_level/pan/mute/solo`, `mix_select`), song-position
   sync (the sequencer follows the DAW/MIDI clock when a host plays), and
   sample-exact **MIDI out** per track (drums on ch. 10, 24 ppq clock out).
@@ -131,7 +131,7 @@ export HOME=/c/Users/You         # vibe-check expects $HOME
 sh tools/build-vibe.sh           # generates the sample bank if missing, then builds
                                  # -> build/vibe-fmtron.wasm + .zip (Editor page included)
 node tools/vibe-check.mjs build/vibe-fmtron.wasm   # must end with PASSED
-python tools/emulator.py         # (in a vibe-fm-sdk clone) play it in the browser
+python tools/emulator.py         # play it in the browser (emulator lives in a vibe-fm-sdk clone, not this repo)
 ```
 
 (`tools/build-vibe.sh` packs the `.zip` with `python3` when `zip` is absent;

@@ -4,7 +4,9 @@
 //   node tools/vibe-check.mjs build/groove.wasm [--manifest firmware/groove/firmware.json] [--seconds 60] [--json]
 // Exit code 0 = passed, 1 = failed, 2 = could not run.
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
 import { MediaHost } from './media-host.mjs';
 
@@ -13,7 +15,7 @@ const opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] :
 const file = args.find((a, i) => !a.startsWith('--') && !['--manifest', '--seconds', '--files', '--store', '--script'].includes(args[i - 1]));
 if (!file) { console.error('usage: node tools/vibe-check.mjs <firmware.wasm> [--manifest firmware.json] [--seconds 60] [--store DIR] [--script FILE] [--json]'); process.exit(2); }
 const SECONDS = +opt('--seconds', 60), JSON_OUT = args.includes('--json'), SR = 48000, BLOCK = 128;
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');   /* .pathname is "/C:/..." on Windows: fileURLToPath is the portable form */
 const id = path.basename(file).replace(/\.wasm$/, '');
 const results = [];   // { part, ok: true | false | null (not tested), text }
 const check = (part, ok, text) => results.push({ part, ok, text });
@@ -54,7 +56,7 @@ let validate, haveValidate;
 if (process.env.WASM_VALIDATE) { validate = process.env.WASM_VALIDATE; haveValidate = fs.existsSync(validate); }
 else {
   try { execFileSync('wasm-validate', ['--version'], { stdio: 'pipe' }); validate = 'wasm-validate'; haveValidate = true; }
-  catch { validate = path.join(process.env.HOME, '.local/opt/wabt-dl/wabt-1.0.36/bin/wasm-validate'); haveValidate = fs.existsSync(validate); }
+  catch { validate = path.join(os.homedir(), '.local/opt/wabt-dl/wabt-1.0.36/bin/wasm-validate'); haveValidate = fs.existsSync(validate); }   /* os.homedir(): HOME is unset on Windows */
 }
 if (haveValidate) {
   try { execFileSync(validate, ['--disable-reference-types', ...(shared ? ['--enable-threads'] : []), file], { stdio: 'pipe' }); check('Format', true, 'only allowed WebAssembly extensions'); }
