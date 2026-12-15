@@ -56,6 +56,10 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
        P_DLY1, P_DLY2, P_DLY3, P_DLY4, P_DLY5, P_DLY6,       /* per-track delay send */
        P_REVMIX, P_DLYTIME, P_DLYFB, P_DLYMIX,               /* global FX returns */
        P_SONG,                                               /* song (arrangement) playback on/off */
+       P_SAT1, P_SAT2, P_SAT3, P_SAT4, P_SAT5,                /* per tape-track saturation (tape character) */
+       P_WOW1, P_WOW2, P_WOW3, P_WOW4, P_WOW5,                /* per tape-track wow (slow pitch wander) */
+       P_FLUT1, P_FLUT2, P_FLUT3, P_FLUT4, P_FLUT5,            /* per tape-track flutter (fast pitch wobble) */
+       P_WEAR1, P_WEAR2, P_WEAR3, P_WEAR4, P_WEAR5,            /* per tape-track wear (dropouts, jitter, crackle) */
        P_COUNT };
 #define PENVA(t) (P_ENVA1 + (t))   /* per tape-track ENV/ARP/filter/sends, t=0..4 (sends/mix t=0..5 incl. drums) */
 #define PENVD(t) (P_ENVD1 + (t))
@@ -78,9 +82,13 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
 #define PMIXP(t) (P_MIXP1 + (t))
 #define PMIXM(t) (P_MIXM1 + (t))
 #define PMIXS(t) (P_MIXS1 + (t))
+#define PSAT(t)  (P_SAT1 + (t))          /* per tape-track tape-character parameters, t=0..4 */
+#define PWOW(t)  (P_WOW1 + (t))
+#define PFLUT(t) (P_FLUT1 + (t))
+#define PWEAR(t) (P_WEAR1 + (t))
 static const char *const MOTOR_MODES[3] = { "KEY", "AFTER", "FREE" };
 static const char *const SPEED_MODES[3] = { "1/2", "1X", "2X" };
-static const char *INST_CHOICES[32];                /* filled from VB_INSTS in vibe_on_init (30 instruments max: 24 DecenTron + 6 mojomills) */
+static const char *INST_CHOICES[32];                /* filled from VB_INSTS in vibe_on_init (24 CC0 instruments) */
 static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument choices point at VB_INSTS names */
   { "master",  "Master",        0.0f, 1.0f,   0.8f,  "",   0, 0 },
   { "bpm",     "Tempo",         40.0f, 240.0f, 112.0f, "bpm", 0, 0 },
@@ -91,11 +99,11 @@ static vibe_param PARAMS[P_COUNT] = {               /* mutable: the instrument c
   { "brk_motor",  "Motor wander",    0.0f, 1.0f, 0.0f, "", 0, 0 },
   { "motor_mode", "Motor mode",  0.0f, 2.0f,   0.0f,  "",   3, MOTOR_MODES },
   { "hiss",    "Tape hiss",     0.0f, 1.0f,   0.0f, "",  0, 0 },
-  { "instrument", "T1 Instrument", 0.0f, 29.0f, 0.0f, "", 30, 0 },
-  { "inst_t2", "T2 Instrument", 0.0f, 29.0f, 15.0f, "", 30, 0 },
-  { "inst_t3", "T3 Instrument", 0.0f, 29.0f, 7.0f,  "", 30, 0 },
-  { "inst_t4", "T4 Instrument", 0.0f, 29.0f, 12.0f, "", 30, 0 },
-  { "inst_t5", "T5 Instrument", 0.0f, 29.0f, 2.0f,  "", 30, 0 },
+  { "instrument", "T1 Instrument", 0.0f, 23.0f, 0.0f, "", 24, 0 },
+  { "inst_t2", "T2 Instrument", 0.0f, 23.0f, 15.0f, "", 24, 0 },
+  { "inst_t3", "T3 Instrument", 0.0f, 23.0f, 7.0f,  "", 24, 0 },
+  { "inst_t4", "T4 Instrument", 0.0f, 23.0f, 12.0f, "", 24, 0 },
+  { "inst_t5", "T5 Instrument", 0.0f, 23.0f, 2.0f,  "", 24, 0 },
   { "speed_t1", "T1 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
   { "speed_t2", "T2 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
   { "speed_t3", "T3 Speed", 0.0f, 2.0f, 1.0f, "", 3, SPEED_MODES },
@@ -252,10 +260,23 @@ static void build_params(void)
   xadd(P_DLYFB, "dly_fb", "Delay Feedback", "FX · SEND", 0.0f, 0.9f, 0.35f, "", 0, 0);
   xadd(P_DLYMIX, "dly_mix", "Delay Mix", "FX · SEND", 0.0f, 1.0f, 0.3f, "", 0, 0);
   xadd(P_SONG, "song", "Song", "GLOBAL · SONG", 0.0f, 1.0f, 0.0f, "", 2, SONG_CHOICES);
+  for (int t = 0; t < 5; t++) {          /* per-track tape character: SAT / WOW / FLUT / WEAR, all default off */
+    char tc = (char)('1' + t);
+    char id[20] = { 's', 'a', 't', '_', 't', tc, 0 };
+    char nm[28]; xcopy(nm, "T", 28); nm[1] = tc; nm[2] = 0; int L = 2;
+    xtn(gp, "T", t, "· TAPE");
+    xcopy(nm + L, " Saturation", 28 - L); xadd(PSAT(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
+    xcopy(id, "wow_t", 20); id[5] = tc; id[6] = 0;
+    xcopy(nm + L, " Wow", 28 - L); xadd(PWOW(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
+    xcopy(id, "flut_t", 20); id[6] = tc; id[7] = 0;
+    xcopy(nm + L, " Flutter", 28 - L); xadd(PFLUT(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
+    xcopy(id, "wear_t", 20); id[6] = tc; id[7] = 0;
+    xcopy(nm + L, " Wear", 28 - L); xadd(PWEAR(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
+  }
 }
 static volatile uint32_t param_req = 1;             /* control flow counts up; audio compares */
 static float mir_brk[4], mir_glob[3], mir_mix;       /* FOCUS/click mirrors: vf_value edits these, VF_CHANGED writes the parameter */
-static float mir_env[4], mir_lfo[2], mir_arp, mir_snd[2], mir_fx2[2], mir_dial[4];
+static float mir_env[4], mir_lfo[2], mir_arp, mir_snd[2], mir_fx2[2], mir_dial[4], mir_tape[4];
 
 /* ---- voices (audio flow only) -------------------------------------------------------------------- */
 #define VOICES 16
@@ -273,6 +294,8 @@ typedef struct {
   const vd_svf_c *chp, *clp;   /* filter coefficients in use (track, or this note's lock override) */
   vd_svf_c own_lp;             /* a lock's LP override coefficients */
   float lfo_phase;             /* per-track LFO phase (turns) */
+  float wow_phase, flut_phase; /* per-track tape-character phases (turns, random start per voice) */
+  float wear_jit;              /* smoothed random pitch jitter (wear) */
   int trk;                     /* mixer track: 0..4 tape, 5 drums */
   int src;                     /* 0 = live keys, 1 = sequencer */
   const vb_zone_t *z;          /* the multisample zone being played */
@@ -346,6 +369,8 @@ static float a_tspeed[5], a_vari[5];         /* per tape-track tape speed + vari
 static float a_mixlev[6], a_mixpan[6];
 static int a_audible[6];                     /* mixer mute/solo result, per track */
 static float a_env[5][4], a_lfor[5], a_lfod[5], a_arpr[5], a_arpg[5], a_sendrev[6], a_senddly[6];
+static float a_sat[5], a_satdrv[5], a_satgain[5], a_wow[5], a_flut[5], a_wear[5];  /* per-track tape character */
+static float wear_drop[5], wear_pop[5];   /* per-track wear dropout/crackle envelopes (audio flow) */
 static int a_arpm[5], a_arpoct[5], a_song;
 static float a_revmix, a_dlytime, a_dlyfb, a_dlymix, a_lpv[6];
 static vd_svf_c a_fhp[6], a_flp[6];          /* per-track filter coefficients (6 = drums fixed LP) */
@@ -430,11 +455,17 @@ static void params_refresh(void)
     a_lpv[t] = vd_clamp(vibe_param_get(PLP(t)), 200.0f, 16000.0f);
     vd_svf_set(&a_flp[t], a_lpv[t], 0.7f, SR);
     a_sendrev[t] = vibe_param_get(PREV(t)); a_senddly[t] = vibe_param_get(PDLY(t));
+    a_sat[t] = vd_clamp(vibe_param_get(PSAT(t)), 0.0f, 1.0f);
+    a_satdrv[t] = 1.0f + a_sat[t] * 5.0f;
+    a_satgain[t] = 0.9f / (1.0f + a_sat[t] * 0.35f);
+    a_wow[t] = vd_clamp(vibe_param_get(PWOW(t)), 0.0f, 1.0f);
+    a_flut[t] = vd_clamp(vibe_param_get(PFLUT(t)), 0.0f, 1.0f);
+    a_wear[t] = vd_clamp(vibe_param_get(PWEAR(t)), 0.0f, 1.0f);
   }
   a_sendrev[5] = vibe_param_get(PREV(5)); a_senddly[5] = vibe_param_get(PDLY(5));
   vd_svf_set(&a_fhp[5], 20.0f, 0.7f, SR);
   a_lpv[5] = 3500.0f;
-  vd_svf_set(&a_flp[5], 3500.0f, 0.7f, SR);        /* the Cassette kit's hidden low-pass */
+  vd_svf_set(&a_flp[5], 3500.0f, 0.7f, SR);        /* the kit's hidden low-pass */
   a_revmix = vibe_param_get(P_REVMIX); a_dlytime = vibe_param_get(P_DLYTIME);
   a_dlyfb = vibe_param_get(P_DLYFB); a_dlymix = vibe_param_get(P_DLYMIX);
   a_song = vibe_param_get(P_SONG) > 0.5f;
@@ -473,6 +504,7 @@ static void voice_start(int pick, const vb_zone_t *z, float rate0, float vel, in
   if (filt_hz > 0.0f) { vd_svf_set(&v->own_lp, filt_hz, 0.7f, SR); v->clp = &v->own_lp; }   /* a lock's filter override */
   else v->clp = &a_flp[trk];
   v->lfo_phase = 0.0f;
+  v->wow_phase = rnd01(); v->flut_phase = rnd01(); v->wear_jit = 0.0f;   /* each key is its own transport */
   v->cx = 0.7f; v->cy = 0.0f; v->cz = 0.0f; v->seeded = 0;
   v->motor_hold = (rnd01() * 2.0f - 1.0f);                  /* KEY mode draws its random speed now */
   v->motor_cur = (a_motmode == 0) ? v->motor_hold : 0.0f;
@@ -948,6 +980,8 @@ static void enc_page(const vibe_event *e)    /* encoders on the SOUND / MIX / GL
   } else if (page == PG_LFO) {
     if (e->id == VE_1) bump_param(PLFOR(t), e->value);
     else if (e->id == VE_2) bump_param(PLFOD(t), e->value);
+    else if (e->id == VE_3) bump_param(PWOW(t), e->value);
+    else if (e->id == VE_4) bump_param(PFLUT(t), e->value);
     else if (e->id == VE_A || e->id == VE_DATA) {
       sel_trk = (sel_trk + dir + 6) % 6;
       vibe_param_set(P_MIXSEL, (float)(sel_trk + 1));
@@ -1033,6 +1067,10 @@ void vibe_on_event(const vibe_event *e)
       } else if (fid == 41) vibe_param_set(PLFOR(sel_trk < 5 ? sel_trk : 0), mir_lfo[0]);
       else if (fid == 42) vibe_param_set(PLFOD(sel_trk < 5 ? sel_trk : 0), mir_lfo[1]);
       else if (fid == 43) vibe_param_set(PARPG(sel_trk < 5 ? sel_trk : 0), mir_arp);
+      else if (fid >= 44 && fid <= 47) {                  /* tape character: wow / flutter / saturation / wear */
+        static const int tbase[4] = { P_WOW1, P_FLUT1, P_SAT1, P_WEAR1 };
+        vibe_param_set(tbase[fid - 44] + (sel_trk < 5 ? sel_trk : 0), mir_tape[fid - 44]);
+      }
       else if (fid == 51) vibe_param_set(PREV(sel_trk), mir_snd[0]);
       else if (fid == 52) vibe_param_set(PDLY(sel_trk), mir_snd[1]);
       else if (fid == 53) vibe_param_set(P_REVMIX, mir_fx2[0]);
@@ -1157,9 +1195,12 @@ void vibe_on_event(const vibe_event *e)
     param_req++;
     return;
   }
-  if (e->type == VIBE_EV_BUTTON && e->down && page == PG_LFO && (e->id == VB_F1 || e->id == VB_F2)) {
+  if (e->type == VIBE_EV_BUTTON && e->down && page == PG_LFO && e->id >= VB_F1 && e->id <= VB_F4) {
     int tt = sel_trk < 5 ? sel_trk : 0;
-    vibe_param_set(e->id == VB_F1 ? PLFOR(tt) : PLFOD(tt), e->id == VB_F1 ? 2.0f : 0.0f);
+    if (e->id == VB_F1) vibe_param_set(PLFOR(tt), 2.0f);
+    else if (e->id == VB_F2) vibe_param_set(PLFOD(tt), 0.0f);
+    else if (e->id == VB_F3) vibe_param_set(PWOW(tt), 0.0f);
+    else vibe_param_set(PFLUT(tt), 0.0f);
     param_req++;
     return;
   }
@@ -1506,6 +1547,20 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
         v->lfo_phase += (float)frames * a_lfor[v->trk] / SR;
         if (v->lfo_phase >= 1.0f) v->lfo_phase -= 1.0f;
         cents += vd_sin(v->lfo_phase) * a_lfod[v->trk] * 200.0f;
+        if (a_wow[v->trk] > 0.001f) {                      /* tape character: wow (slow) */
+          v->wow_phase += (float)frames * 0.45f / SR;
+          if (v->wow_phase >= 1.0f) v->wow_phase -= 1.0f;
+          cents += vd_sin(v->wow_phase) * a_wow[v->trk] * 60.0f;
+        }
+        if (a_flut[v->trk] > 0.001f) {                     /* flutter (fast wobble) */
+          v->flut_phase += (float)frames * 6.0f / SR;
+          if (v->flut_phase >= 1.0f) v->flut_phase -= 1.0f;
+          cents += vd_sin(v->flut_phase) * a_flut[v->trk] * 25.0f;
+        }
+        if (a_wear[v->trk] > 0.001f) {                     /* wear: smoothed random pitch jitter */
+          v->wear_jit += ((rnd01() * 2.0f - 1.0f) - v->wear_jit) * slew_n;
+          cents += v->wear_jit * a_wear[v->trk] * 18.0f;
+        }
       }
       v->mfac = v->rate0 * vd_exp2(cents / 1200.0f);
     }
@@ -1603,9 +1658,20 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
       float s = voice_sample(v, v->mfac);
       float sf = vd_svf_tick(&v->fh, v->chp, s).hp;   /* per-track HP/LP (Sloop SOUND), lock override on LP */
       sf = vd_svf_tick(&v->fl, v->clp, sf).lp;
+      if (v->trk < 5 && a_sat[v->trk] > 0.001f) sf = vd_tanh(sf * a_satdrv[v->trk]) * a_satgain[v->trk];  /* per-track saturation */
       float e = vd_env_next(&v->env);
       if (!v->z->looped && v->spos >= v->z->n && v->env.stage == 1) vd_env_gate(&v->env, 0); /* one-shot spent */
       tsum[v->trk] += sf * e * v->vel * 0.9f;
+    }
+    for (int t = 0; t < 5; t++) {                        /* per-track wear: dropout dips + crackle pops */
+      if (a_wear[t] <= 0.001f) { wear_drop[t] = 0.0f; wear_pop[t] = 0.0f; continue; }
+      float u = rnd01();
+      if (u > 1.0f - 0.0004f * a_wear[t]) wear_drop[t] = 1.0f;
+      wear_drop[t] *= 0.9995f;
+      tsum[t] *= (1.0f - wear_drop[t] * 0.85f * a_wear[t]);
+      if (u > 1.0f - 0.0008f * a_wear[t]) wear_pop[t] = (vd_rand() & 1u) ? 0.3f : -0.3f;
+      wear_pop[t] *= 0.92f;
+      tsum[t] += wear_pop[t] * a_wear[t];
     }
     float xL = 0.0f, xR = 0.0f, rvinL = 0.0f, rvinR = 0.0f, dvinL = 0.0f, dvinR = 0.0f;
     for (int t = 0; t < 6; t++) {
@@ -1752,7 +1818,7 @@ static const char *flabel_for(int pg, int f)   /* the soft-key captions of a pag
   static const char *const L_PLAY[6]  = { "SOLO", "MUTE", "SONG", "FILL", "INST", "MODE" };
   static const char *const L_SOUND[6] = { "SPEED-", "SPEED+", "HP", "LP", "SELECT", "MODE" };
   static const char *const L_ENV[6]   = { "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "INST", "MODE" };
-  static const char *const L_LFO[6]   = { "RATE", "DEPTH", "-", "-", "INST", "MODE" };
+  static const char *const L_LFO[6]   = { "RATE", "DEPTH", "WOW", "FLUT", "INST", "MODE" };
   static const char *const L_ARP[6]   = { "MODE", "RATE", "OCT", "GATE", "INST", "MODE" };
   static const char *const L_FX[6]    = { "CLEAR", "DEFAULT", "NOISE", "MOTOR", "INST", "MODE" };
   static const char *const L_SEQ[6]   = { "SAVE", "LOAD", "LEN-", "LEN+", "INST", "MODE" };
@@ -1812,7 +1878,7 @@ static void draw_hw_map(void)                 /* HOME: the Vibe hardware with th
     { "LEVEL", "PAN", "FILTER", "MASTER" },
     { "SPEED", "VARI", "HP", "LP" },
     { "ATTACK", "DECAY", "SUSTAIN", "RELEASE" },
-    { "RATE", "DEPTH", "-", "-" },
+    { "RATE", "DEPTH", "WOW", "FLUT" },
     { "MODE", "RATE", "OCT", "GATE" },
     { "FILTER", "SAT", "NOISE", "MOTOR" },
     { "NOTE", "VEL", "OCTAVE", "INST" },
@@ -1992,10 +2058,24 @@ static void draw_lfo_page(void)
   vg_round(120, 122, 240, 11, 5, CELL);
   vg_round(120, 122, (int)(240.0f * depth), 11, 5, LAV);
   vg_text(vg_ftoa(depth * 100.0f, 0, buf), 372, 116, VG_BIG, INK, VG_LEFT);
-  vg_text("pitch wander of the selected track · ENC1 rate · ENC2 depth · DATA/A track", 16, 156, VG_SMALL, MUTED, VG_LEFT);
+  { /* per-track tape character: WOW / FLUT (encoders 3/4) + SAT / WEAR (touch bars) */
+    static const char *const tnames[4] = { "WOW", "FLUT", "SAT", "WEAR" };
+    static const int tbase[4] = { P_WOW1, P_FLUT1, P_SAT1, P_WEAR1 };
+    for (int w = 0; w < 4; w++) {
+      float v = vibe_param_get(tbase[w] + t);
+      mir_tape[w] = v;
+      int y = 154 + w * 26;
+      vg_text(tnames[w], 16, y + 2, VG_MED, MUTED, VG_LEFT);
+      vg_round(120, y + 4, 240, 11, 5, CELL);
+      vg_round(120, y + 4, (int)(240.0f * v), 11, 5, LAV);
+      vg_text(vg_ftoa(v * 100.0f, 0, buf), 372, y, VG_BIG, INK, VG_LEFT);
+    }
+  }
+  vg_text("pitch wander + tape character · ENC1 rate · ENC2 depth · ENC3 wow · ENC4 flutter · A track", 16, 262, VG_SMALL, MUTED, VG_LEFT);
   vf_begin();
   vf_value(41, 120, 84, 240, 20, &mir_lfo[0], 0.05f, 20.0f, 0.2f);
   vf_value(42, 120, 118, 240, 20, &mir_lfo[1], 0.0f, 1.0f, 0.01f);
+  for (int w = 0; w < 4; w++) vf_value(44 + w, 120, 150 + w * 26, 240, 20, &mir_tape[w], 0.0f, 1.0f, 0.01f);
   vf_end(ICE);
   pad_lights();
 }

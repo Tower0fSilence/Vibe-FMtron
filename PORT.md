@@ -1,12 +1,12 @@
 # Port plan: FM-1 FMtron (Sloop workflow) → native VIBE FMTRON
 
 Goal (per the FM-1 porting guide): **the engine and the workflow stay, the FM-1 layer goes.**
-FMtron on the FM-1 is a Sloop groovebox — 3 tape tracks + Cassette drums with layered
+FMtron on the FM-1 is a Sloop groovebox — 3 tape tracks + CC0 drums with layered
 editing (PLAY / SEL / ENV / LFO / ARP / FX / SAVE / GLO), sections A–D, a recorded/played
 song arrangement, per-track sound parameters, step locks/nudges/fills. The VIBE port keeps
 that workflow (adapted to 480×320, pads, K1–K6, encoders 1–4/A/B/DATA, touch and the stage)
 and scales it to what Vibe FM affords: **5 tape tracks + drums + audio-in tape track,
-all 24 DecenTron instruments multisampled**.
+all 24 CC0 instruments multisampled**.
 
 `main` (the M0–M4 simplified groovebox, v0.3.1) stays as the fallback submission.
 This branch (`sloop-port`) rebuilds the workflow faithfully on top of the M1 sample bank.
@@ -38,7 +38,7 @@ This branch (`sloop-port`) rebuilds the workflow faithfully on top of the M1 sam
 ## What stays / goes (FROM-FM1.md)
 
 - **Stays:** the sample engine concepts from `eng_sample.c` (multisample zones, loop
-  crossfades — already in the generated bank), Cassette drums processing, the Sloop
+  crossfades — already in the generated bank), drum processing, the Sloop
   track/parameter/section/song model, FMtron's sound set (24 instruments, hiss, Broken Machine).
 - **Goes:** HAL (`fm1_*`), flash driver, OTA/recovery, key matrix, 240×240 drawing,
   ISRs/main loop/timers. Sequencing stays sample-exact in `vibe_on_audio`.

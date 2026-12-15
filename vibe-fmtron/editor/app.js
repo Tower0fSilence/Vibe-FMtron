@@ -26,6 +26,8 @@
   const bpmB = bind('bpm', () => P('bpm')), masterB = bind('master', () => P('master'));
   const envB = ['envA', 'envD', 'envS', 'envR'].map((el, i) =>
     bind(el, () => P('t' + (tapeSel() + 1) + '_' + ['a', 'd', 's', 'r'][i])));
+  const tapeB = ['tSat', 'tWow', 'tFlut', 'tWear'].map((el, i) =>
+    bind(el, () => P(['sat_t', 'wow_t', 'flut_t', 'wear_t'][i] + (tapeSel() + 1))));
   const revB = bind('revSend', () => P('rev_t' + (sel + 1)));
   const dlyB = bind('dlySend', () => P('dly_t' + (sel + 1)));
 

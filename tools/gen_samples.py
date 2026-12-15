@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # VIBE FMTRON sample bank generator. Adapted from FMtron's tools/gen_fmtron_samples.py
 # (FMtron is based on Felucca / SLOOP by Leo Kuroshita, GPL-3.0; wav/ADPCM helpers in sampleio.py).
-"""Build the VIBE FMTRON sample bank: 24 multisampled Mellotron instruments + Cassette drums + tape hiss.
+"""Build the VIBE FMTRON sample bank: 24 multisampled CC0 instruments + CC0 drums + tape hiss.
 
 Unlike the FM-1 build (one A3 sample per instrument), Vibe FM has the memory for all 24 instruments
-with several recorded roots each: DecenTron holds 35 chromatic notes per instrument, we pack every
-4th semitone (nearest root then plays within +-2 semitones, looped with the FMtron 250 ms equal-power
+with several recorded roots each: up to 7 roots evenly spaced across each source's recorded range
+(the nearest root then plays within a few semitones, looped with the FMtron 250 ms equal-power
 crossfade). Output: vibe-fmtron/samples_data.h (gitignored build output):
 
     VB_BLOB[]    IMA ADPCM payload (4 bit, low nibble first)
@@ -14,10 +14,10 @@ crossfade). Output: vibe-fmtron/samples_data.h (gitignored build output):
     VB_INSTS[]   vb_inst_t {name, z0, nz}   (24 instruments, then the drum kit, then tape hiss)
     VB_NINST, VB_DRUM_INST (index of the drum pseudo-instrument), VB_HISS_INST
 
-Sources (env overrides FMTRON_DECENTRON / FMTRON_CASSETTE / FMTRON_TAPE):
-    DecenTron 1.0.0/Samples/<instrument>/*.wav    35 chromatic notes each
-    Cassette Drums (DS)/Samples/*.wav             one sample per drum lane
-    DecenTron .../Samples/tape.wav                hiss texture loop
+Sources (override the root with FMTRON_CC0; every source is CC0-1.0, see ../CLEARED_BANKS.md):
+    VSCO-2-CE/<...>/<articulation>/   sustain samples, note in the file name
+    VCSL/<...>/<articulation>/        sustain samples, note in the file name
+    stecman-375984-tape-hiss.wav      CC0 cassette hiss (Freesound 375984), texture loop
 """
 import math
 import os
@@ -32,59 +32,74 @@ import sampleio as sio  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "vibe-fmtron" / "samples_data.h"
 
-DECENTRON = Path(os.environ.get(
-    "FMTRON_DECENTRON", r"C:\Users\User\Desktop\decent samples\DecenTron 1.0.0\Samples"))
-CASSETTE = Path(os.environ.get(
-    "FMTRON_CASSETTE", r"C:\Users\User\Desktop\decent samples\Cassette Drums (DS)\Samples"))
-TAPE_HISS_WAV = Path(os.environ.get(
-    "FMTRON_TAPE", r"C:\Users\User\Desktop\decent samples\DecenTron 1.0.0\Samples\tape.wav"))
-# mojomills TAPE packs (Freesound, CC BY/CC0 per file): folder -> display name (no TAPE prefix), instruments 25-31
-MOJOMILLS = Path(os.environ.get(
-    "FMTRON_MOJOMILLS", r"C:\Users\User\Desktop\decent samples\mojomills"))
-MOJOMILLS_CATALOG = [
-    ("el_guitar", "EL GUITAR"), ("piano", "PIANO"), ("bass", "BASS GTR"),
-    ("ac_guitar", "AC GUITAR"), ("slide_guitar", "SLIDE GTR"), ("kalimba", "KALIMBA"),
-]
+CC0 = Path(os.environ.get("FMTRON_CC0", r"C:\Users\User\cc0-sources"))
+VS = "VSCO-2-CE"
+VC = "VCSL"
+TAPE_HISS_WAV = Path(os.environ.get("FMTRON_TAPE", str(CC0 / "stecman-375984-tape-hiss.wav")))
 
-# (source folder, display name) – all 24 DecenTron instruments
+_VEL_PREF = ("_vl2_", "_v2_", "_mf", "_vl3_", "_v3_", "_vl1_", "_v1_", "_f1", "_v4_", "_vl4_")
+
+
+def _vel_rank(name):
+    n = name.lower()
+    for i, tok in enumerate(_VEL_PREF):
+        if tok in n:
+            return i
+    return 99
+
+
+# (source folder under CC0, display name, file-name exclude) – the same 24 CC0 instruments as FMtron's editor catalog
 CATALOG = [
-    ("8 Choir", "CHOIR"), ("Bassoon", "BASSOON"), ("Cello", "CELLO"),
-    ("Church Organ", "CHURCH ORG"), ("CombinedChoir", "CHOIR 2"),
-    ("GC3Brass", "BRASS B"), ("ItalianAccordion", "ACCORDION"),
-    ("M300A", "KEYS A"), ("M300B", "KEYS B"), ("Mixed Brass B", "MIXED BRS"),
-    ("MkII Combined Brass", "COMB BRASS"), ("MkIIBrass", "BRASS A"),
-    ("MkIIFlute", "FLUTE"), ("MKIIViolins", "VIOLINS"),
-    ("Orchestra", "ORCHESTRA"), ("StringSection", "STRINGS A"),
-    ("StringSession", "STRINGS B"), ("Tenor Sax", "TENOR SAX"),
-    ("Tenor_Alto Sax", "TENOR/ALTO"), ("Trombone", "TROMBONE"),
-    ("Trombone_Trumpet", "TROM/TRMP"), ("Trumpet", "TRUMPET"),
-    ("Vibes", "VIBES"), ("Woodwind2", "WOODWIND"),
+    (f"{VS}/Woodwinds/Flute/susvib", "FLUTE", ""),
+    (f"{VS}/Woodwinds/Oboe/Sus", "OBOE", ""),
+    (f"{VS}/Woodwinds/Clarinet/susLong", "CLARINET", ""),
+    (f"{VS}/Woodwinds/Bassoon/sus", "BASSOON", ""),
+    (f"{VS}/Woodwinds/Piccolo/Sus", "PICCOLO", ""),
+    (f"{VS}/Strings/Violin Section/susVib", "VIOLINS", ""),
+    (f"{VS}/Strings/Viola Section/susvib", "VIOLAS", ""),
+    (f"{VS}/Strings/Cello Section/susvib", "CELLOS", ""),
+    (f"{VS}/Strings/Solo Violin/Arco Vib", "SOLO VLN", ""),
+    (f"{VS}/Strings/Solo Contrabass/SusVib", "BASS", ""),
+    (f"{VS}/Brass/F Horn/sus", "HORN", ""),
+    (f"{VS}/Brass/Trumpet/sus", "TRUMPET", ""),
+    (f"{VS}/Brass/Tenor Trombone/sus", "TROMBONE", ""),
+    (f"{VS}/Brass/Tuba/sus", "TUBA", ""),
+    (f"{VS}/Strings/Harp", "HARP", ""),
+    (f"{VS}/Percussion/Glock", "GLOCK", ""),
+    (f"{VS}/Percussion/Marimba", "MARIMBA", ""),
+    (f"{VC}/Aerophones/Reed Aerophones/Tenor Saxophone/Vibrato", "TENOR SAX", ""),
+    (f"{VC}/Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/Sustain", "RECORDER", ""),
+    (f"{VC}/Aerophones/Edge-blown Aerophones/Pipe Organ/Loud", "ORGAN", ""),
+    (f"{VC}/Chordophones/Zithers/Upright Piano, Yamaha", "PIANO", "_Rel_"),
+    (f"{VC}/Chordophones/Zithers/Psaltery, Bowed and Plucked/LongBow", "PSALTERY", ""),
+    (f"{VC}/Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow", "GLASSES", ""),
+    (f"{VC}/Idiophones/Plucked Idiophones/Kalimba, Kenya", "KALIMBA", ""),
 ]
 
-ROOT_STEP = 6            # semitones between packed roots (7 per instrument from 35 notes; keeps the .wasm under the 4 MB limit, nearest root plays within +-3 semitones)
+ROOT_STEP = 6            # (kept for the header comment) roots are up to 7 per instrument, evenly spaced: the .wasm stays under the 4 MB limit
 MELLO_RATE = 16000
 MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = 0.50, 2.00, 0.250, 2.80
 MELLO_PEAK, MELLO_RMS = 30000, 0.085
 DRUM_RATE, DRUM_MAX_S = 8000, 0.70
 TAPE_RATE = 12000
 
-DRUM_LANES = [  # (lane, GM note, file, name, peak dBFS) – FMtron's Cassette kit order
-    (0, 36, "CassetteDrums_Kick_L2_RR1.wav", "KICK", -1.0),
-    (1, 35, "CassetteDrums_Kick_L3_RR1.wav", "KICK 2", -1.0),
-    (2, 38, "CassetteDrums_Snare_L3_RR1.wav", "SNARE", -1.0),
-    (3, 39, "CassetteDrums_Snare Flam_RR1.wav", "FLAM", -2.0),
-    (4, 42, "CassetteDrums_HatsClosed_L2_RR1.wav", "HAT", -9.0),
-    (5, 46, "CassetteDrums_HatsOpen_L2_RR1.wav", "OPEN HAT", -9.0),
-    (6, 44, "CassetteDrums_Snare Long Press_RR2.wav", "SNR LONG", -3.0),
-    (7, 37, "CassetteDrums_Cross-stick_L2_RR1.wav", "RIM", -4.0),
-    (8, 40, "CassetteDrums_Snare Short Press_L2.wav", "SNR SHT", -3.0),
-    (9, 43, "CassetteDrums_T1_L2_RR1.wav", "TOM 1", -4.0),
-    (10, 48, "CassetteDrums_T2_L2_RR1.wav", "TOM 2", -4.0),
-    (11, 49, "CassetteDrums_Crash_L2_RR1.wav", "CRASH", -7.0),
-    (12, 51, "CassetteDrums_Ride_RR1.wav", "RIDE", -9.0),
-    (13, 70, "CassetteDrums_Ride-Edge_RR1.wav", "RIDE EDGE", -9.0),
-    (14, 63, "CassetteDrums_Splash-Edge_RR1.wav", "SPLASH", -7.0),
-    (15, 56, "CassetteDrums_Crash_L3_RR1.wav", "CRASH 2", -7.0),
+DRUM_LANES = [  # (lane, GM note, file under CC0, name, peak dBFS) – the FM-1 kit order, CC0 sources (VSCO 2 CE / VCSL)
+    (0, 36, f"{VC}/Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v3_rr1_Sum.wav", "KICK", -1.0),
+    (1, 35, f"{VC}/Membranophones/Struck Membranophones/Bass Drum 2/bassdrum_hit_mf1.wav", "KICK 2", -1.0),
+    (2, 38, f"{VS}/Percussion/Snare2-HitSN_v3_rr1_Sum.wav", "SNARE", -1.0),
+    (3, 39, f"{VS}/Percussion/Snare2-taps_v2_rr1_Sum.wav", "FLAM", -2.0),
+    (4, 42, f"{VC}/Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_Close_rr1_Mid.wav", "HAT", -9.0),
+    (5, 46, f"{VC}/Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitO_rr1_Mid.wav", "OPEN HAT", -9.0),
+    (6, 44, f"{VS}/Percussion/Snare2-rollSN_v3_rr1_Sum.wav", "SNR LONG", -3.0),
+    (7, 37, f"{VS}/Percussion/Claves1_Hit_v2_rr1_Sum.wav", "RIM", -4.0),
+    (8, 40, f"{VS}/Percussion/Snare2-taps_v1_rr1_Sum.wav", "SNR SHT", -3.0),
+    (9, 43, f"{VC}/Membranophones/Struck Membranophones/Tom 1/Stick/TomH_HitS_v3_rr1_Mid.wav", "TOM 1", -4.0),
+    (10, 48, f"{VC}/Membranophones/Struck Membranophones/Tom 2/Stick/TomL_HitS_v3_rr1_Mid.wav", "TOM 2", -4.0),
+    (11, 49, f"{VS}/Percussion/cymbal-crash1_mf_rr1.wav", "CRASH", -7.0),
+    (12, 51, f"{VS}/Percussion/susCymb1-hit_f_rr1.wav", "RIDE", -9.0),
+    (13, 70, f"{VS}/Percussion/susCymb1-hit-bell_mf.wav", "RIDE EDGE", -9.0),
+    (14, 63, f"{VS}/Percussion/cymbal-crashshort_v1.wav", "SPLASH", -7.0),
+    (15, 56, f"{VS}/Percussion/cymbal-crash1_ff_rr1.wav", "CRASH 2", -7.0),
 ]
 
 
@@ -230,18 +245,25 @@ class Bank:
                                looped=bool(loop), pred=st[0], idx=st[1]))
         return len(self.zones) - 1
 
-    def add_instrument(self, folder, name):
-        files = []
-        for p in sorted((DECENTRON / folder).glob("*.wav")):
+    def add_instrument(self, rel, name, excl=""):
+        by_note = {}                       # note -> (velocity rank key, path): the best take per note
+        for p in (CC0 / rel).rglob("*.wav"):
+            if excl and excl in p.name:
+                continue
             note = sio.note_from_name(p.stem, default=-1)
-            if note >= 0:
-                files.append((note, p))
-        files.sort()
-        if not files:
-            raise SystemExit(f"no note wavs in {DECENTRON / folder}")
-        roots = files[0::ROOT_STEP]
-        if roots[-1] != files[-1]:
-            roots.append(files[-1])
+            if note < 0:
+                continue
+            key = (_vel_rank(p.name), str(p))
+            if note not in by_note or key < by_note[note][0]:
+                by_note[note] = (key, p)
+        notes = sorted(by_note)
+        if not notes:
+            raise SystemExit(f"no note wavs in {CC0 / rel}")
+        if len(notes) > 1:                 # up to 7 roots, evenly spaced across the recorded range
+            idxs = sorted(set(round(i * (len(notes) - 1) / 6) for i in range(7)))
+        else:
+            idxs = [0]
+        roots = [(notes[i], by_note[notes[i]][1]) for i in idxs]
         z0 = len(self.zones)
         for note, p in roots:
             sr, x = sio.read_any_wav(p)
@@ -255,7 +277,7 @@ class Bank:
     def add_drums(self):
         z0 = len(self.zones)
         for lane, gm, fname, _name, peak in DRUM_LANES:
-            p = CASSETTE / fname
+            p = CC0 / fname
             sr, x = sio.read_any_wav(p)
             x = trim(x, sr)
             x = resample_hq(x, sr, DRUM_RATE)
@@ -288,7 +310,7 @@ class Bank:
     def header(self):
         blob = bytes(self.blob)
         L = ["/* generated by tools/gen_samples.py – VIBE FMTRON sample bank (build output, gitignored)",
-             f" * 24 multisampled DecenTron instruments (roots every {ROOT_STEP} semitones) + Cassette drums + tape hiss.",
+             f" * 24 multisampled CC0 instruments (up to 7 roots each) + CC0 drums + tape hiss.",
              " * IMA ADPCM, low nibble first. pred/idx = decoder state at the loop start (zone restart). */",
              "#pragma once", "#include <stdint.h>", "",
              "typedef struct {",
@@ -312,7 +334,7 @@ class Bank:
             L.append(f'    {{ "{name}", {z0}, {nz} }},')
         L += ["};",
               f"static const int VB_NINST = {len(self.insts)};",
-              f"static const int VB_DRUM_INST = {len(CATALOG) + len(MOJOMILLS_CATALOG)};",
+              f"static const int VB_DRUM_INST = {len(CATALOG)};",
               f"static const int VB_HISS_INST = {len(self.insts) - 1};", ""]
         return "\n".join(L)
 
@@ -320,26 +342,10 @@ class Bank:
 def main():
     bank = Bank()
     total_roots = 0
-    for folder, name in CATALOG:
-        roots = bank.add_instrument(folder, name)
+    for rel, name, excl in CATALOG:
+        roots = bank.add_instrument(rel, name, excl)
         total_roots += len(roots)
         print(f"{name:12} roots {[n for n, _ in roots]}")
-    for folder, name in MOJOMILLS_CATALOG:          # instruments 25-31 (single-note zones; optional)
-        d = MOJOMILLS / folder
-        wavs = sorted(d.glob("*.wav")) if d.is_dir() else []
-        if not wavs:
-            print(f"  ! mojomills {folder}: no wavs in {d} (skipped)")
-            continue
-        def _num(p):
-            m = re.search(r"-(\d+)\.wav$", p.name)
-            return int(m.group(1)) if m else 1 << 30
-        sr, x = sio.read_any_wav(min(wavs, key=_num))
-        x = trim(x, sr)
-        x = sio.resample(x, sr, MELLO_RATE)
-        s_i16, loop = pack_mellotron(x, MELLO_RATE)
-        bank.add_zone(s_i16, loop, MELLO_RATE, 57)
-        bank.insts.append((name, len(bank.zones) - 1, 1))
-        print(f"{name:12} roots [57] (mojomills/{folder})")
     bank.add_drums()
     bank.add_hiss()
     OUT.write_text(bank.header(), encoding="utf-8")
