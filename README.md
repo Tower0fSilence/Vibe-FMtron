@@ -100,7 +100,7 @@ track/cursor; MENU toggles PLAYâ†”SEQ; â—€ â–¶ cycle tracks; the i
 on PLAY changes the sound you play (computer keyboard included); every F-key
 does what its caption says.
 
-## Samples and rights
+## Credits (samples and rights)
 
 `vibe-fmtron/samples_data.h` is **generated locally** by `tools/gen_samples.py`
 (not committed) from CC0 1.0 sources. Every sample in the bank is CC0 1.0 —
