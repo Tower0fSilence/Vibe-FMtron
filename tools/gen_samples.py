@@ -304,29 +304,10 @@ def _mean_sq(x):
     return sum(v * v for v in x) / len(x) if x else 0.0
 
 
-def envelope_decays(x, sr):
-    a, b, c, d = int(0.45 * sr), int(0.75 * sr), int(1.15 * sr), int(1.45 * sr)
-    def _r(v):
-        return math.sqrt(_mean_sq(v))
-    if len(x) >= d:
-        early = _r(x[a:b]); late = _r(x[c:d])
-        return early > 1e-9 and late < 0.35 * early
-    if len(x) >= int(1.0 * sr):
-        early = _r(x[a:b]); late = _r(x[int(0.85 * sr):])
-        return early > 1e-9 and late < 0.35 * early
-    if len(x) >= int(0.2 * sr):   # short hit: head vs tail level (never loop a hit pattern)
-        early = _r(x[:len(x) // 3]); late = _r(x[-len(x) // 5:])
-        return early > 1e-9 and late < 0.35 * early
-    return False
-
-
-def pack_mellotron(x, sr, force_loop=False):
+def pack_mellotron(x, sr):
     """Attack + crossfaded sustain loop -> (int16, (ls, le) or None), FMtron-style, except:
-    short clips shrink the attack/loop geometry instead of tiling to a fixed size, and
-    decaying envelopes stay one-shots (Vibe zones have no fixed slot geometry)."""
-    if envelope_decays(x, sr) and not force_loop:
-        s = x[:int(MELLO_ONESHOT_S * sr)]
-        return to_i16(normalize_rms(s, MELLO_RMS)), None
+    short clips shrink the attack/loop geometry instead of tiling to a fixed size.
+    Every source loops (envelope flattened to the attack-tail level; uniform sustain)."""
     attack = int(MELLO_ATTACK_S * sr)
     loop_len = int(MELLO_LOOP_S * sr)
     xf = max(8, int(MELLO_XFADE_S * sr))
@@ -362,6 +343,7 @@ def pack_mellotron(x, sr, force_loop=False):
         return j
     o = attack
     jf_chosen = None
+    flat = None; ext0 = 0
     best_sc, best_o = None, attack
     wlen = int(0.25 * sr)
     jf0 = min(int(0.03 * sr), attack)
@@ -534,18 +516,36 @@ def pack_mellotron(x, sr, force_loop=False):
     if sim_best is not None and base_sim is not None and sim_best < 0.8 * base_sim:
         best_o, xf, jf_chosen = sim_pair
     o = best_o
+    # Envelope flattening (as FMtron): partial flattening toward the 30 ms attack-tail level
+    flat_tgt = atk30 if atk30 > 1e-12 else r_atk
+    if flat_tgt > 1e-12:
+        ext0 = max(0, o - 3200)
+        ext = x[ext0:o + loop_len]
+        hop = max(8, int(0.01 * sr)); winf = max(32, int(0.05 * sr))
+        gains = []
+        for s0 in range(0, len(ext), hop):
+            r = _srms(ext[s0:s0 + winf])
+            gains.append(math.sqrt(max(0.45, min(2.2, flat_tgt / r))) if r > 1e-12 else 1.0)
+        for _ in range(6):
+            gains = [sum(gains[max(0, i - 2):i + 3]) / len(gains[max(0, i - 2):i + 3]) for i in range(len(gains))]
+        flat = []
+        for i, v in enumerate(ext):
+            gi = i / hop; i0 = int(gi); fr = gi - i0
+            g = gains[i0] * (1 - fr) + gains[min(i0 + 1, len(gains) - 1)] * fr
+            flat.append(v * g)
     if os.environ.get("FMTRON_PACK_DEBUG"):
         print(f"pack: sr={sr} len={len(x)} attack={attack} o={o} loop_len={loop_len} xf={xf}")
-    y = list(x[:attack]) + list(x[o:o + loop_len])
+    y = list(x[:attack]) + list(flat[o - ext0:o - ext0 + loop_len] if flat is not None else x[o:o + loop_len])
     if o != attack:
-        # aligned junction: morph attack tail into x[o-jf:o] (loop head's natural predecessor);
+        # aligned junction: morph attack tail into the (flattened) predecessor segment;
         # also for o > attack (loop head from later in the file)
         jf = jf_chosen if jf_chosen else min(xf, attack, o)   # stage B chooses junction length independently of seam xf
+        pred_src = flat[o - jf - ext0:o - ext0] if flat is not None else x[o - jf:o]
         for i in range(jf):
             t = (i + 1) / jf
             a = math.cos(t * math.pi * 0.5)
             b = math.sin(t * math.pi * 0.5)
-            y[attack - jf + i] = y[attack - jf + i] * a + x[o - jf + i] * b
+            y[attack - jf + i] = y[attack - jf + i] * a + pred_src[i] * b
     ls = attack
     le = attack + loop_len - 1
     # Seam (as FMtron): 30 ms unscaled equal-power morph into the loop head's predecessor
@@ -684,7 +684,7 @@ class Bank:
         old = (MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S)
         MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = 0.30, 1.50, 0.200, 99.0
         try:
-            s_i16, loop = pack_mellotron(x, TAPE_RATE, force_loop=True)
+            s_i16, loop = pack_mellotron(x, TAPE_RATE)
         finally:
             MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = old
         z0 = len(self.zones)
