@@ -102,25 +102,22 @@ does what its caption says.
 
 ## Samples and rights
 
-Sample sources (converted and processed at build time). Every sample in the bank
-is **CC0 1.0** â€” free for any use, no attribution required:
+`vibe-fmtron/samples_data.h` is **generated locally** by `tools/gen_samples.py`
+(not committed) from CC0 1.0 sources. Every sample in the bank is CC0 1.0 —
+free for any use, no attribution required (sources named below):
 
-- **Instruments and drums** â€” **VSCO 2 CE** (16) and **VCSL** (7, incl. the bowed
-  vibraphone from VCSL raw files) by **Versilian Studios**, multisampled roots
-  processed through the tape character chain
-- **Karoryfer Samples (CC0)** â€” Bear Sax baritone saxophone, erhu; drum kits
-  Gogodze I (GHANA), Big Rusty (RUSTY), Swirly Drums brushed kit (SWIRLY) and
-  the Big Rusty brush articulations (RUSTY BRUSH)
-- **FreePats (CC0)** â€” distorted electric guitar, hang
-- **Individual CC0 singles via Freesound** â€” harmonium, duduk, choir, tanpura, conch
-- **Tape hiss** â€” CC0 by **stecman** (Freesound 375984)
+- **Versilian Studios — VSCO 2 CE + VCSL (CC0 1.0)** (23 of 33 instruments, plus TAPE/ETHNIC/ORCHESTRAL/FOUND drum kits):
+  - VSCO 2 CE: flute, oboe, clarinet, bassoon, violin/viola/cello sections, horn, trumpet, trombone, tuba, harp, glockenspiel, marimba, xylophone, tubular bells.
+  - VCSL: tenor sax, pipe organ, Yamaha upright, bowed vibraphone (VCSL raw files), plus VCSL kit lanes.
+- **Karoryfer Samples (CC0)**: Bear Sax (baritone sax), erhu. Drum kits: Gogodze I (GHANA), Big Rusty (RUSTY), Swirly Drums brushed kit (SWIRLY), Big Rusty brush articulations (RUSTY BRUSH).
+- **FreePats (CC0)**: distorted electric guitar, hang.
+- **Individual CC0 singles (Freesound)**: harmonium, duduk, choir, tanpura, conch.
+- **Tape hiss**: stecman, CC0 (Freesound 375984).
 
-The generated bank (`vibe-fmtron/samples_data.h`) is
-**build output**, produced locally from the CC0 sources by
-`tools/gen_samples.py` and not committed to this repo; the released `.wasm`
-embeds loops derived from those samples.
+Full inventory in [`CLEARED_BANKS.md`](CLEARED_BANKS.md).
 
-> Samples are CC0 (Versilian VSCO 2 CE/VCSL; Karoryfer; FreePats; Freesound CC0 singles; hiss by stecman) â€” full list above.
+The Vibe platform SDK, `vendor/` libs and the original SLOOP/Felucca code are
+covered by their own GPL-3.0-compatible terms.
 
 ## Building
 
