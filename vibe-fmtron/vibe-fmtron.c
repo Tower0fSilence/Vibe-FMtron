@@ -306,6 +306,7 @@ typedef struct {
   uint32_t spos;               /* next sample index to decode */
   int32_t pred, s_cur, s_nxt;  /* decode state + the two neighbouring decoded samples */
   int idx;
+  uint16_t loop_count;         /* Mellotron: tape runs ~8s then stops */
 } voice;
 static const int16_t IMA_STEP[89] = {
   7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88,
@@ -339,6 +340,7 @@ static void voice_restart_loop(voice *v)          /* back to the loop start with
   v->s_cur = ima_next(v);
   v->s_nxt = ima_next(v);
 }
+static voice hiss_v; /* forward decl */
 static float voice_sample(voice *v, float inc)    /* advance by inc stored samples, interpolated -1..1 */
 {
   const vb_zone_t *z = v->z;
@@ -348,6 +350,17 @@ static float voice_sample(voice *v, float inc)    /* advance by inc stored sampl
     fr -= 1.0f;
     v->ipos++;
     if (z->looped && (uint32_t)v->ipos > z->le) {
+      uint32_t loop_len = (z->le > z->ls) ? (z->le - z->ls + 1u) : 1u;
+      uint32_t max_loops = (uint32_t)((8.0f * (float)z->sr + (float)loop_len - 1.0f) / (float)loop_len);
+      if (max_loops < 1u) max_loops = 1u;
+      /* Mellotron: melodic tape runs ~8s then stops; hiss texture loops forever */
+      if (v != &hiss_v && (uint32_t)v->loop_count + 1u >= max_loops) {
+        v->spos = z->n; v->ipos = (int)z->n; v->fpos = (float)z->n;
+        v->s_cur = 0; v->s_nxt = 0;
+        fr = 0.0f;
+        break;
+      }
+      if (v != &hiss_v) v->loop_count++;
       voice_restart_loop(v);                      /* ipos/fpos re-based by the caller-visible state below */
       v->fpos = (float)v->ipos + fr;
       fr = v->fpos - (float)v->ipos;
@@ -384,7 +397,7 @@ static int a_arpm[5], a_arpoct[5], a_song;
 static float a_revmix, a_dlytime, a_dlyfb, a_dlymix, a_lpv[6];
 static vd_svf_c a_fhp[6], a_flp[6];          /* per-track filter coefficients (6 = drums fixed LP) */
 static int rev_clen[4], rev_alen[2];
-static voice hiss_v;                  /* the looping tape-hiss texture (its own decoder) */
+/* hiss_v forward-declared above */
 static int hiss_started;
 static float hiss_gate, hiss_slew;    /* hiss follows transport/voices (no constant noise when stopped) */
 static uint32_t param_done;
@@ -505,7 +518,7 @@ static void voice_start(int pick, const vb_zone_t *z, float rate0, float vel, in
   v->z = z; v->rate0 = rate0; v->mfac = rate0;
   v->note = note; v->vel = vel; v->trk = trk; v->src = src;
   v->age = ++age_ctr; v->on_samp = samp_ctr;
-  v->spos = 0; v->pred = 0; v->idx = 0; v->ipos = 0; v->fpos = 0.0f;
+  v->spos = 0; v->pred = 0; v->idx = 0; v->ipos = 0; v->fpos = 0.0f; v->loop_count = 0;
   v->s_cur = ima_next(v);
   v->s_nxt = ima_next(v);
   vd_env_set(&v->env, atk, dec, sus, rel, SR);
