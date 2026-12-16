@@ -304,260 +304,157 @@ def _mean_sq(x):
     return sum(v * v for v in x) / len(x) if x else 0.0
 
 
+def _detect_period(x, sr, start=0):
+    a = max(0, int(start))
+    W = x[a:a + int(0.12 * sr)]
+    if len(W) < int(0.04 * sr):
+        W = x[max(0, len(x) - int(0.12 * sr)):]
+    if len(W) < 160:
+        return 0, 0.0
+    lo = max(16, int(sr / 800)); hi = min(int(sr / 50), len(W) // 2)
+    best_p, best_c = 0, -1.0
+    for p in range(lo, hi + 1):
+        A = W[:len(W) - p]; B = W[p:]; n = len(A)
+        ma = sum(A) / n; mb = sum(B) / n
+        num = da = db = 0.0
+        for i in range(n):
+            va = A[i] - ma; vb = B[i] - mb
+            num += va * vb; da += va * va; db += vb * vb
+        c = num / math.sqrt(da * db) if da > 1e-12 and db > 1e-12 else 0.0
+        if c > best_c: best_c, best_p = c, p
+    return (best_p, best_c) if best_c > 0.6 and best_p > 0 else (0, 0.0)
+
+def _smooth_rms(x, sr, win_s=0.04):
+    win = max(32, int(win_s * sr)); hop = max(8, win // 4)
+    out = []
+    for i in range(0, len(x), hop):
+        seg = x[i:i + win]
+        out.append(math.sqrt(sum(v * v for v in seg) / max(1, len(seg))))
+    return out, hop
+
 def pack_mellotron(x, sr):
-    """Attack + crossfaded sustain loop -> (int16, (ls, le) or None), FMtron-style, except:
-    short clips shrink the attack/loop geometry instead of tiling to a fixed size.
-    Every source loops (envelope flattened to the attack-tail level; uniform sustain)."""
-    attack = int(MELLO_ATTACK_S * sr)
-    loop_len = int(MELLO_LOOP_S * sr)
+    """Attack + crossfaded sustain loop -> (int16, (ls, le) or None).
+    Every sound loops. The loop is a per-sound, phase-aligned sustain cell taken
+    from that sound's own stable region (integer fundamental periods when pitched),
+    tiled to fill the geometry. This keeps sustain steady (no repeated decay
+    envelope, no stop, no gating) while preserving original timbre."""
+    if not x:
+        raise ValueError("pack_mellotron: empty clip")
+    attack = min(int(MELLO_ATTACK_S * sr), max(int(0.05 * sr), len(x) // 3))
+    loop_len = min(int(MELLO_LOOP_S * sr), max(int(0.2 * sr), len(x) - attack - 1))
     xf = max(8, int(MELLO_XFADE_S * sr))
-    if len(x) < attack + loop_len + 1:
-        attack = max(xf + 1, len(x) // 3)
-        loop_len = min(loop_len, len(x) - attack - 1)
-    if loop_len <= xf * 2 or attack <= xf:
-        s = x[:int(MELLO_ONESHOT_S * sr)]
-        return to_i16(normalize_rms(s, MELLO_RMS)), None
-    # Loop-source search (as FMtron): wrap coherence + envelope flatness + junction terms;
-    # candidates >= jf0 so the aligned junction crossfade has x[o-jf0:o]. o == attack = plain.
-    def _srms(v):
-        return math.sqrt(sum(t * t for t in v) / max(1, len(v)))
-    def _coh(a0, b0, n):
-        return math.sqrt(sum((x[a0 + i] - x[b0 + i]) ** 2 for i in range(n)) / n)
-    # (len(x) >= attack+loop_len+1 is invariant here: the shrink above and the early
-    # return guarantee it, so the search below always runs.)
-    def _leak(cand):
-        # attack-transient penalty (as FMtron): first-30ms vs +200ms RMS at the loop head
-        h30 = _srms(x[cand:cand + jf0])
-        l30 = _srms(x[cand + int(0.2 * sr):cand + int(0.2 * sr) + jf0])
-        return max(0.0, math.log(h30 / l30)) if h30 > 1e-12 and l30 > 1e-12 else 0.0
-    def _jhead(cand):
-        # short-term junction jump (as FMtron): loop-head 30 ms vs its source predecessor
-        # segment and vs the stored attack tail it morphs from
-        h30 = _srms(x[cand:cand + jf0])
-        p30 = _srms(x[cand - jf0:cand])
-        if h30 <= 1e-12:
-            return 0.0
-        j = abs(math.log(h30 / p30)) if p30 > 1e-12 else 0.0
-        if atk30 > 1e-12:
-            j += 1.5 * abs(math.log(h30 / atk30))
-        return j
-    o = attack
-    jf_chosen = None
-    flat = None; ext0 = 0
-    best_sc, best_o = None, attack
-    wlen = int(0.25 * sr)
-    jf0 = min(int(0.03 * sr), attack)
-    r_atk = _srms(x[attack - wlen:attack])
-    atk30 = _srms(x[attack - jf0:attack])
-    lo_cand = max(jf0, attack // 2)
-    hi_cand = min(attack + int(1.0 * sr), len(x) - loop_len)
-    for cand in range(lo_cand, hi_cand + 1, 80):
-        rs, re_ = _srms(x[cand:cand + wlen]), _srms(x[cand + loop_len - wlen:cand + loop_len])
-        if rs < 1e-9 or re_ < 1e-9:
-            continue
-        den = r_atk if r_atk > 1e-9 else rs   # constant normaliser: no reward for loud transient starts
-        seam = abs(x[cand + loop_len - 1] - x[cand]) / den
-        lev = abs(math.log(re_ / rs))
-        coh = _coh(cand + loop_len - jf0, cand - jf0, jf0) / den
-        jlev = abs(math.log(rs / r_atk)) if r_atk > 1e-9 else 0.0
-        jcoh = (_coh(attack - jf0, cand - jf0, jf0) / den) if cand < attack else 0.0
-        sc = 0.3 * seam + coh + 0.7 * lev + 2.0 * jlev + 0.7 * jcoh + _leak(cand) + _jhead(cand)
-        if best_sc is None or sc < best_sc:
-            best_sc, best_o = sc, cand
-    # conservative: only move if clearly better than plain continuous (o == attack)
-    if best_o != attack and best_sc is not None:
-        rs, re_ = _srms(x[attack:attack + wlen]), _srms(x[attack + loop_len - wlen:attack + loop_len])
-        base_sc = None
-        if rs > 1e-9 and re_ > 1e-9:
-            den = r_atk if r_atk > 1e-9 else rs
-            base_sc = (0.3 * abs(x[attack + loop_len - 1] - x[attack]) / den
-                       + _coh(attack + loop_len - jf0, attack - jf0, jf0) / den
-                       + 0.7 * abs(math.log(re_ / rs)) + _leak(attack) + _jhead(attack)
-                       + 2.0 * (abs(math.log(rs / r_atk)) if r_atk > 1e-9 else 0.0))
-        if base_sc is None or best_sc > 0.7 * base_sc:
-            best_o = attack
-    if 0 < abs(best_o - attack) <= int(0.1 * sr):
-        best_o = attack   # dead zone: morphing into a near-copy of the attack tail only combs
-    # Stage B (decomposed): junction and seam are different events with different optima.
-    # The junction happens once per note (a longer morph smooths its level/timbre step);
-    # the seam repeats every 2 s (short morph + continuation match). Score them
-    # separately: junction continuation mismatch (loop head vs the attack's natural
-    # continuation) prices the pitch/level jump heard just after the attack; seam
-    # continuation mismatch prices the spectrum jump at every wrap.
-    def _med(arr, c):
-        st = sorted(abs(arr[i + 1] - arr[i]) for i in range(max(0, c - 800), min(len(arr) - 1, c + 800)))
-        return st[len(st) // 2] if st else 1.0
-    def _dip(arr, a0, a1, r0, r1):
-        ref = min(r0, r1)
-        if ref <= 1e-12:
-            return 1.0
-        w = min(160, max(8, (a1 - a0) // 2))
-        vals = [_srms(arr[s:s + w]) for s in range(a0, a1 - w + 1, max(8, w // 2))]
-        return min(1.0, (min(vals) if vals else ref) / ref)
-    def _pcorr(a0, b0, n):
-        ma = sum(x[a0:a0 + n]) / n; mb = sum(x[b0:b0 + n]) / n
-        num = sum((x[a0 + i] - ma) * (x[b0 + i] - mb) for i in range(n))
-        da = math.sqrt(sum((x[a0 + i] - ma) ** 2 for i in range(n)))
-        db = math.sqrt(sum((x[b0 + i] - mb) ** 2 for i in range(n)))
-        return num / (da * db) if da > 1e-12 and db > 1e-12 else 0.0
-    def _junc(o_c, jf_c):
-        win = min(2000, attack - jf_c)
-        if win < 160 or jf_c < 8 or o_c + jf_c > len(x):
-            return None
-        W = list(x[attack - jf_c - win:attack])
-        for i in range(jf_c):
-            t = (i + 1) / jf_c
-            a = math.cos(t * math.pi * 0.5); b = math.sin(t * math.pi * 0.5)
-            W[win + i] = W[win + i] * a + x[o_c - jf_c + i] * b
-        W += x[o_c:o_c + win]
-        ls_i = win + jf_c
-        junc_step = abs(W[ls_i] - W[ls_i - 1]) / max(1e-9, _med(W, ls_i))
-        d_junc = _dip(W, win, ls_i, _srms(W[:win]), _srms(W[ls_i:ls_i + win]))
-        head30 = _srms(W[ls_i:ls_i + jf0])
-        jl = abs(math.log(head30 / atk30)) if head30 > 1e-12 and atk30 > 1e-12 else 0.0
-        cj = _pcorr(attack - jf_c, o_c - jf_c, jf_c)
-        Wj = min(800, len(x) - o_c, len(x) - attack)
-        if Wj >= 200:
-            jr = _srms(x[o_c:o_c + Wj])
-            jd = math.sqrt(sum((x[o_c + i] - x[attack + i]) ** 2 for i in range(Wj)) / Wj)
-            jcont = jd / jr if jr > 1e-12 else 0.0
-        else:
-            jcont = 0.5
-        return junc_step + 1.0 * (1.0 - d_junc) + 3.5 * jl + 1.5 * (1.0 - cj) * (jf_c / (0.03 * sr)) + 2.0 * jcont
-    def _seam(o_c, xf_c):
-        win = 2000
-        if o_c + loop_len - xf_c - win < 0 or o_c + loop_len > len(x) or o_c - xf_c < 0:
-            return None
-        pred = x[o_c - xf_c:o_c]
-        S = list(x[o_c + loop_len - xf_c - win:o_c + loop_len])
-        for i in range(xf_c):
-            t = (i + 1) / xf_c
-            a = math.cos(t * math.pi * 0.5); b = math.sin(t * math.pi * 0.5)
-            S[win + i] = S[win + i] * a + pred[i] * b
-        S += x[o_c:o_c + win]
-        le_i = win + xf_c - 1
-        seam_step = abs(S[le_i + 1] - S[le_i]) / max(1e-9, _med(S, le_i))
-        d_seam = _dip(S, win, win + xf_c, _srms(S[:win]), _srms(S[le_i + 1:le_i + 1 + win]))
-        head30 = _srms(S[le_i + 1:le_i + 1 + jf0]); end30 = _srms(S[le_i - jf0 + 1:le_i + 1])
-        wl = abs(math.log(head30 / end30)) if head30 > 1e-12 and end30 > 1e-12 else 0.0
-        cs = _pcorr(o_c + loop_len - xf_c, o_c - xf_c, xf_c)
-        Wc = min(800, len(x) - (o_c + loop_len))   # 50 ms: the window the ear judges the splice by
-        if Wc >= 200:
-            cont_r = _srms(x[o_c:o_c + Wc])
-            cont_d = math.sqrt(sum((x[o_c + i] - x[o_c + loop_len + i]) ** 2 for i in range(Wc)) / Wc)
-            cont = cont_d / cont_r if cont_r > 1e-12 else 0.0
-        else:
-            cont = 0.5
-        # spectral-flux proxy (as FMtron): timbre jump spread over the morph duration
-        flux = 2.0 * cont * (480.0 / xf_c)
-        # pre-rise penalty (as FMtron): morph forcing level up into the seam
-        rise_ref = _srms(S[win - 1600:win - 480]) if win >= 1600 else _srms(S[:win])
-        rise_last = _srms(S[le_i - 159:le_i + 1])
-        rise = max(0.0, math.log(rise_last / rise_ref)) if rise_ref > 1e-12 and rise_last > 1e-12 else 0.0
-        return seam_step + 3.0 * (1.0 - d_seam) + 1.5 * wl + 2.0 * (1.0 - cs) * (xf_c / (0.03 * sr)) + 6.0 * cont + flux + 2.0 * rise
-    def _total(o_c, xf_c, jf_c):
-        j = _junc(o_c, jf_c); s = _seam(o_c, xf_c)
-        if j is None or s is None:
-            return None
-        return j + s + 0.5 * _leak(o_c)
-    xf_def = xf
-    jf_def = min(xf_def, attack)
-    base_sim = _total(attack, xf_def, jf_def)
-    # Stage C candidates: wide continuation-mismatch scan (as before).
-    def _mismatch(o_c, W, stride):
-        if o_c + loop_len + W > len(x):
-            return None
-        d = 0.0; r = 0.0; b0 = o_c + loop_len
-        for i in range(0, W, stride):
-            dv = x[o_c + i] - x[b0 + i]; d += dv * dv; r += x[o_c + i] * x[o_c + i]
-        return math.sqrt(d / r) if r > 1e-18 else 0.0
-    cand_extra = []
-    refined = []
-    wide_hi = len(x) - loop_len - 3200
-    if wide_hi > lo_cand:
-        scored = []
-        oc = lo_cand
-        while oc <= wide_hi:
-            mm = _mismatch(oc, 800, 4)
-            if mm is not None:
-                scored.append((mm, oc))
-            oc += 32
-        scored.sort()
-        for _, o0 in scored:
-            if any(abs(o0 - r0) < 512 for r0 in refined):
-                continue
-            refined.append(o0)
-            if len(refined) >= 3:
-                break
-        for o0 in refined:
-            bo_, bm_ = o0, _mismatch(o0, 800, 2)
-            for oc2 in range(max(lo_cand, o0 - 32), min(wide_hi, o0 + 32) + 1, 2):
-                mm = _mismatch(oc2, 800, 2)
-                if mm is not None and (bm_ is None or mm < bm_):
-                    bo_, bm_ = oc2, mm
-            cand_extra += list(range(max(lo_cand, bo_ - 8), min(wide_hi, bo_ + 8) + 1, 2))
-    dz = int(0.1 * sr)
-    cand_o = sorted({o for o in (set(range(max(lo_cand, best_o - 80), min(hi_cand, best_o + 80) + 1, 4)) | set(cand_extra) | {best_o, attack})
-                     if o == attack or abs(o - attack) > dz})
-    xf_set = sorted(set([max(8, int(s * sr)) for s in (0.003, 0.006, 0.010, 0.030, 0.100, 0.200)] + [xf_def]))   # crossover 3..200 ms, coherence/flux-chosen (as FMtron; xf_def kept for hiss)
-    jf_set = sorted(set([max(8, int(s * sr)) for s in (0.030, 0.060, 0.100, 0.200)]))
-    sim_best, sim_pair = None, (best_o, xf_def, jf_def)
-    for o_c in cand_o:
-        bj = min((_junc(o_c, jf_c), jf_c) for jf_c in jf_set if _junc(o_c, jf_c) is not None) if any(_junc(o_c, jf_c) is not None for jf_c in jf_set) else (None, jf_def)
-        bs = min((_seam(o_c, xf_c), xf_c) for xf_c in xf_set if _seam(o_c, xf_c) is not None) if any(_seam(o_c, xf_c) is not None for xf_c in xf_set) else (None, xf_def)
-        if bj[0] is None or bs[0] is None:
-            continue
-        sc = bj[0] + bs[0] + 0.5 * _leak(o_c)
-        if sim_best is None or sc < sim_best:
-            sim_best, sim_pair = sc, (o_c, bs[1], bj[1])
-    if os.environ.get("FMTRON_PACK_DEBUG"):
-        print(f"pack-sim: stageA o={best_o} base_sim={base_sim} sim_best={sim_best} pair={sim_pair} refined={refined}")
-    jf_chosen = jf_def
-    if sim_best is not None and base_sim is not None and sim_best < 0.8 * base_sim:
-        best_o, xf, jf_chosen = sim_pair
-    o = best_o
-    # Envelope flattening (as FMtron): partial flattening toward the 30 ms attack-tail level
-    flat_tgt = atk30 if atk30 > 1e-12 else r_atk
-    if flat_tgt > 1e-12:
-        ext0 = max(0, o - 3200)
-        ext = x[ext0:o + loop_len]
-        hop = max(8, int(0.01 * sr)); winf = max(32, int(0.05 * sr))
-        gains = []
-        for s0 in range(0, len(ext), hop):
-            r = _srms(ext[s0:s0 + winf])
-            gains.append(math.sqrt(max(0.45, min(2.2, flat_tgt / r))) if r > 1e-12 else 1.0)
-        for _ in range(6):
-            gains = [sum(gains[max(0, i - 2):i + 3]) / len(gains[max(0, i - 2):i + 3]) for i in range(len(gains))]
-        flat = []
-        for i, v in enumerate(ext):
-            gi = i / hop; i0 = int(gi); fr = gi - i0
-            g = gains[i0] * (1 - fr) + gains[min(i0 + 1, len(gains) - 1)] * fr
-            flat.append(v * g)
-    if os.environ.get("FMTRON_PACK_DEBUG"):
-        print(f"pack: sr={sr} len={len(x)} attack={attack} o={o} loop_len={loop_len} xf={xf}")
-    y = list(x[:attack]) + list(flat[o - ext0:o - ext0 + loop_len] if flat is not None else x[o:o + loop_len])
-    if o != attack:
-        # aligned junction: morph attack tail into the (flattened) predecessor segment;
-        # also for o > attack (loop head from later in the file)
-        jf = jf_chosen if jf_chosen else min(xf, attack, o)   # stage B chooses junction length independently of seam xf
-        pred_src = flat[o - jf - ext0:o - ext0] if flat is not None else x[o - jf:o]
-        for i in range(jf):
-            t = (i + 1) / jf
-            a = math.cos(t * math.pi * 0.5)
-            b = math.sin(t * math.pi * 0.5)
-            y[attack - jf + i] = y[attack - jf + i] * a + pred_src[i] * b
+    if loop_len < xf * 2 or attack < xf:
+        attack = min(attack, max(32, len(x) // 2))
+        loop_len = max(160, min(len(x) - attack, int(0.4 * sr)))
+        if loop_len < 160:
+            s = x[:int(MELLO_ONESHOT_S * sr)]
+            base = list(s) if s else [0.0]
+            if len(base) < 320: base = base + base
+            loop_len = min(int(0.4 * sr), max(160, len(base)))
+            attack = min(attack, len(base))
+    total = attack + loop_len
+    def _srms(v): return math.sqrt(sum(t * t for t in v) / max(1, len(v)))
+    src = list(x)
+    p, pc = _detect_period(src, sr, start=min(max(0, len(src) - int(0.12 * sr)), int(0.25 * sr)))
+    if p <= 0: p, pc = _detect_period(src, sr, start=min(max(0, len(src) - int(0.12 * sr)), attack))
+    search_lo = min(max(0, len(src) - int(0.15 * sr)), max(int(0.15 * sr), attack // 2))
+    search_hi = max(search_lo + 1, len(src) - int(0.15 * sr))
+    if search_hi <= search_lo:
+        search_lo = max(0, len(src) // 4); search_hi = max(search_lo + 1, len(src) - max(160, int(0.05 * sr)))
+    env, hop = _smooth_rms(src, sr, 0.04)
+    def env_at(i):
+        j = min(len(env) - 1, max(0, i // hop)); return env[j]
+    atk_level = env_at(min(len(src) - 1, max(0, attack - int(0.02 * sr)))) if src else 0.0
+    ref_level = _srms(src[int(0.15 * sr):min(len(src), int(0.5 * sr))]) if len(src) > int(0.2 * sr) else _srms(src)
+    if atk_level < 0.15 * ref_level:
+        atk_level = max(atk_level, 0.55 * ref_level)
+    # Keep decaying/short sounds audible through the sustain loop (no gating feel).
+    if len(src) < int(1.5 * sr) or (p > 0 and pc > 0.85 and ref_level > 0 and atk_level < 0.6 * ref_level):
+        atk_level = max(atk_level, 0.55 * ref_level)
+    if p > 0:
+        periods = max(4, int(round((0.12 * sr) / p)))
+        cl = min(max(periods * p, 4 * p), max(4 * p, int(0.35 * sr)))
+    else:
+        cl = int(0.12 * sr)
+    cl = max(160, min(cl, max(160, len(src) // 3)))
+    best_o, best_sc = search_lo, None
+    step = p if p > 0 else max(16, int(0.005 * sr))
+    for cand in range(search_lo, max(search_lo + 1, search_hi - cl), step):
+        seg = src[cand:cand + cl]
+        if len(seg) < cl: break
+        r = _srms(seg)
+        if r < 1e-9: continue
+        t3 = max(16, cl // 3)
+        r0 = _srms(seg[:t3]); r1 = _srms(seg[-t3:])
+        slope = abs(math.log((r1 + 1e-9) / (r0 + 1e-9)))
+        cont = 0.0
+        if p > 0 and cand + cl + p <= len(src):
+            ncmp = min(p * 2, cl // 2)
+            cont = _srms([src[cand + cl - ncmp + i] - src[cand + i] for i in range(ncmp)]) / (r + 1e-9)
+        level = abs(math.log((r + 1e-9) / (atk_level + 1e-9))) if atk_level > 1e-9 else 0.0
+        pos_pen = 0.5 if cand < attack else 0.0
+        late = cand / max(1, len(src))
+        sc = slope * 2.0 + cont * 1.5 + level * 0.3 + pos_pen + late * 0.2
+        if best_sc is None or sc < best_sc: best_sc, best_o = sc, cand
+    if best_sc is None: best_o = min(max(0, attack), max(0, len(src) - cl - 1))
+    o = max(0, min(best_o, max(0, len(src) - cl)))
+    if o + cl > len(src): o = max(0, len(src) - cl)
+    if p <= 0 and len(src) < int(1.2 * sr):
+        o = max(0, len(src) - cl - max(16, int(0.01 * sr)))
+    cell = list(src[o:o + cl])
+    if len(cell) < 160:
+        cell = list(src[:max(160, min(len(src), cl))])
+        if len(cell) < 160: cell = cell + [0.0] * (160 - len(cell))
+        cl = len(cell)
+    cell_r = _srms(cell)
+    tgt = atk_level if atk_level > 1e-9 else (_srms(src[:attack]) if len(src) >= attack else cell_r)
+    if cell_r > 1e-12 and tgt > 1e-12:
+        g = max(0.25, min(4.0, tgt / cell_r))
+        if cell_r < 1e-5: g = 1.0
+        cell = [v * g for v in cell]
+    ov = p if p > 0 else min(240, cl // 4)
+    ov = max(32, min(ov, cl // 2, int(0.015 * sr)))
+    body = [0.0] * (loop_len + ov)
+    pos = 0; first = True; safety = 0
+    while pos < len(body) and safety < 20000:
+        safety += 1
+        for i, v in enumerate(cell):
+            j = pos + i
+            if j >= len(body): break
+            if not first and i < ov:
+                t = (i + 1) / ov
+                a = math.cos(t * math.pi * 0.5); b = math.sin(t * math.pi * 0.5)
+                body[j] = body[j] * a + v * b
+            else:
+                if first or i >= ov: body[j] = v
+        if first: first = False; pos += cl - ov
+        else: pos += cl - ov
+        if cl - ov <= 0: break
+    loop_body = body[:loop_len]
+    seam = min(ov, xf, loop_len // 4)
+    for i in range(seam):
+        t = (i + 1) / seam
+        a = math.cos(t * math.pi * 0.5); b = math.sin(t * math.pi * 0.5)
+        j = loop_len - seam + i
+        loop_body[j] = loop_body[j] * a + loop_body[i] * b
+    atk = list(src[:attack])
+    if len(atk) < attack: atk = atk + [0.0] * (attack - len(atk))
+    jf = min(xf, attack, seam if seam > 0 else xf, loop_len)
+    pred_src = loop_body[-jf:]
+    for i in range(jf):
+        t = (i + 1) / jf
+        a = math.cos(t * math.pi * 0.5); b = math.sin(t * math.pi * 0.5)
+        atk[attack - jf + i] = atk[attack - jf + i] * a + pred_src[i] * b
+    y = atk + loop_body
+    if len(y) < total: y = y + [0.0] * (total - len(y))
+    y = y[:total]
+    y = [0.0 if not math.isfinite(v) else v for v in y]
+    if (max(abs(v) for v in y) or 0.0) < 1e-9: y = [0.0] * total
     ls = attack
     le = attack + loop_len - 1
-    # Seam (as FMtron): 30 ms unscaled equal-power morph into the loop head's predecessor
-    # segment, so the wrap step is the natural waveform step (no click, no mid-fade duck).
-    for i in range(xf):
-        t = (i + 1) / xf
-        a = math.cos(t * math.pi * 0.5)
-        b = math.sin(t * math.pi * 0.5)
-        j = le - xf + 1 + i
-        y[j] = y[j] * a + y[ls - xf + i] * b
-    return to_i16(normalize_rms(y, MELLO_RMS)), (ls, le)
-
+    if os.environ.get("FMTRON_PACK_DEBUG"):
+        print(f"pack: sr={sr} len={len(src)} attack={attack} o={o} p={p} pc={pc:.3f} cl={cl} ov={ov}")
+    return to_i16(normalize_rms(y, MELLO_RMS), MELLO_PEAK), (ls, le)
 
 def resample_hq(x, sr, to):
     """Windowed-sinc resample (FMtron's drums path), for the Cassette kit."""
