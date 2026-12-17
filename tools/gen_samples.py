@@ -100,8 +100,7 @@ CATALOG = [
 ]
 
 MELLO_RATE = 16000
-MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = 0.50, 2.00, 0.03, 2.80
-MELLO_PEAK, MELLO_RMS = 30000, 0.085
+MELLO_ATTACK_S, MELLO_LOOP_S = 0.50, 2.00
 DRUM_RATE, DRUM_MAX_S = 8000, 0.70
 TAPE_RATE = 12000
 
@@ -288,10 +287,6 @@ def normalize_rms(x, target, ceiling=0.95):
     return [v * g for v in x]
 
 
-def to_i16(x, peak=MELLO_PEAK):
-    return [max(-32768, min(32767, int(round(v * peak)))) for v in x]
-
-
 def to_i16_peak(x, db):
     pk = sio.peak(x)
     if pk <= 1e-12:
@@ -332,14 +327,17 @@ def _smooth_rms(x, sr, win_s=0.04):
         out.append(math.sqrt(sum(v * v for v in seg) / max(1, len(seg))))
     return out, hop
 
-def _extend_tiled(x, n):
-    """Return list(x) repeated/truncated to length n."""
+def _extend_tail(x, n, sr):
+    """Return x extended to length n by repeating its tail (never its attack):
+    a decaying source keeps decaying instead of re-attacking."""
     if n <= len(x):
         return list(x[:n])
-    out = []
-    base = list(x)
+    tail = x[max(0, len(x) - int(0.25 * sr)):]
+    if not tail:
+        tail = list(x)
+    out = list(x)
     while len(out) < n:
-        out.extend(base)
+        out.extend(tail)
     return out[:n]
 
 
@@ -380,7 +378,6 @@ def pack_mellotron(x, sr, name=None):
     if len(src) < total_target + 1:
         attack = min(int(MELLO_ATTACK_S * sr), max(int(0.05 * sr), len(src) // 3))
         attack = max(_min_ls, attack)
-        loop_len = min(int(MELLO_LOOP_S * sr), max(int(0.2 * sr), len(src) - attack - 1))
     else:
         env, hop = _smooth_rms(src, sr, 0.03)
         sustain = _srms(src[int(0.4*sr):int(1.2*sr)]) if len(src) > int(1.2*sr) else _srms(src[len(src)//3:])
@@ -396,61 +393,42 @@ def pack_mellotron(x, sr, name=None):
         p0, _pc0 = _detect_period(src, sr, start=max(0, attack - int(0.05*sr)))
         if p0 > 0:
             attack = max(_min_ls, int(round(attack / p0)) * p0)
-        loop_len = (int(MELLO_ATTACK_S * sr) + int(MELLO_LOOP_S * sr)) - attack
-        loop_len = max(int(1.0 * sr), loop_len)
 
-    # --- contiguous loop construction (correct seam) ---
-    # Loop start ls = attack. Loop play length L = total_target - ls.
-    # Build B = natural source[ls : ls+L+O]; blend B[L:L+O] into B[0:O]
-    # with an equal-power fade, keep B[0:L]. This makes the loop wrap
-    # continuous (no click at loop end -> loop start).
+    # --- loop construction (seamless wrap) ---
+    # Loop start ls = attack; loop play length L = total_target - ls, a whole
+    # number of periods when the source is pitched. The loop end is crossfaded
+    # into the material just BEFORE ls (equal power), so the last sample morphs
+    # into src[ls-1] and the wrap to src[ls] continues the waveform by
+    # construction (a correct loop needs no phase/level luck).
     ls = attack
     L = total_target - ls
     if L < int(0.2 * sr):
         L = int(0.2 * sr)
-    O = min(max(16, int(0.005 * sr)), L // 4)
     p0, _pc0 = _detect_period(src, sr, start=max(0, ls - int(0.05 * sr)))
-    if p0 and p0 > 0 and 2 * p0 < O:
-        O = 2 * p0
-    O = max(16, min(O, L // 4))
-    need = ls + L + O
+    if p0 > 0:
+        L = max(int(1.0 * sr), (L // p0) * p0)
+    xf = max(int(0.10 * sr), 2 * p0 if p0 > 0 else 0)
+    xf = max(16, min(xf, L // 3))
+    need = ls + L + xf
     if len(src) >= need:
         B = list(src[ls:need])
     else:
-        B = _extend_tiled(src, need)[ls:need]
+        B = _extend_tail(src, need, sr)[ls:need]
     loop_body = list(B[:L])
-    for i in range(min(O, L)):
-        t = i / max(1, O - 1)
+    pre = src[max(0, ls - xf):ls]
+    if len(pre) < xf:
+        pre = [0.0] * (xf - len(pre)) + pre
+    for i in range(xf):
+        t = (i + 1) / xf
         s = math.sin(0.5 * math.pi * t) ** 2
-        loop_body[i] = B[i] * (1.0 - s) + B[L + i] * s
-
-    # flatten to steady sustain (reduce decay sawtooth)
-    atk_tail = src[max(0, attack - int(0.05 * sr)):attack] if len(src) >= attack else src[:max(1,len(src)//3)]
-    ref_level = _srms(src[int(0.15 * sr):min(len(src), int(0.5 * sr))]) if len(src) > int(0.2 * sr) else _srms(src)
-    tgt = max(_srms(atk_tail), _srms(loop_body[:max(1,int(0.2*sr))]), _srms(loop_body)*0.9, 0.55*ref_level, 1e-6)
-    hopf = max(8, int(0.01*sr)); winf = max(32, int(0.05*sr))
-    gains=[]
-    for s0 in range(0, len(loop_body), hopf):
-        seg = loop_body[s0:s0+winf]; r=_srms(seg)
-        gains.append(max(0.5, min(4.5, tgt/r)) if r>1e-12 else 1.0)
-    for _ in range(8):
-        gains = [sum(gains[max(0,i-4):i+5])/len(gains[max(0,i-4):i+5]) for i in range(len(gains))]
-    flat=[0.0]*len(loop_body)
-    for i,v in enumerate(loop_body):
-        gi=i/hopf; i0=int(gi); fr=gi-i0
-        g=gains[i0]*(1-fr)+gains[min(i0+1,len(gains)-1)]*fr
-        flat[i]=v*g
-    loop_body=flat
+        j = L - xf + i
+        loop_body[j] = loop_body[j] * (1.0 - s) + pre[i] * s
 
     # assemble attack + loop (natural junction: attack end -> loop start are
     # adjacent samples in the source; no slope hacks)
     atk = list(src[:attack])
     if len(atk) < attack: atk = atk + [0.0]*(attack-len(atk))
     out = atk + loop_body
-    target_len = attack + len(loop_body)
-    if len(out) < target_len:
-        out = out + [out[-1] if out else 0.0]*(target_len-len(out))
-    out = out[:target_len]
 
     peak = max((abs(v) for v in out), default=0.0)
     if peak < 1e-9:
@@ -586,13 +564,13 @@ class Bank:
         sr, x = sio.read_any_wav(TAPE_HISS_WAV)
         x = trim(x, sr, rel=0.01)
         x = sio.resample(x, sr, TAPE_RATE)
-        global MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S
-        old = (MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S)
-        MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = 0.30, 1.50, 0.200, 99.0
+        global MELLO_ATTACK_S, MELLO_LOOP_S
+        old = (MELLO_ATTACK_S, MELLO_LOOP_S)
+        MELLO_ATTACK_S, MELLO_LOOP_S = 0.30, 1.50
         try:
             s_i16, loop = pack_mellotron(x, TAPE_RATE, name='TAPE HISS')
         finally:
-            MELLO_ATTACK_S, MELLO_LOOP_S, MELLO_XFADE_S, MELLO_ONESHOT_S = old
+            MELLO_ATTACK_S, MELLO_LOOP_S = old
         z0 = len(self.zones)
         self.add_zone(s_i16, loop, TAPE_RATE, 60)
         self.insts.append(("TAPE HISS", z0, 1))
