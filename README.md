@@ -47,6 +47,10 @@ Everything below is only possible (or much better) on VIBE FM:
   Editor view (transport, track/instrument selectors, clickable 64-step
   grid, drum lanes, 2-octave keyboard, Broken/ENV/send/tape-character sliders, mirrored
   device display) â€” see `vibe-fmtron/editor/`.
+- **Bank editor**: [`docs/bank-editor.html`](docs/bank-editor.html) â€” pick which
+  instruments the `.wasm` carries (or upload your own WAVs, packed with the same
+  standardizer as the bank) and download a patched `vibe-fmtron.wasm` to drop on
+  the VIBE FM window. The bank tables are patched in place; the firmware is unchanged.
 - **Cheat sheet**: [`cheat.html`](cheat.html) â€” the dedicated control sheet
   shown beside the device in the emulator (and summarized on the Editor page).
 - **DAW integration**: 147 named parameters with Editor cards (incl. the

@@ -16,6 +16,7 @@ case "$ID" in *[!A-Za-z0-9._-]*) echo "the folder's name is the firmware's id: l
 ZIG="${ZIG:-zig}"
 command -v "$ZIG" >/dev/null 2>&1 || [ -x "$ZIG" ] || { echo "zig not found – install Zig 0.13.0 (README) or set ZIG=/path/to/zig"; exit 1; }
 OPT="${OPT:--O2}"   # -Os when the sample bank needs the last ~90 KB under the 4 MB wasm ceiling
+LDFLAGS="${LDFLAGS:-}"   # extra wasm-ld flags (the bank editor needs VB_BLOB/VB_ZONES/VB_INSTS exported)
 
 # one file for every VIBE FM host (the plugin, the browser, the VIBE): shared memory, built with atomics (VIBE FM Protokoll 6)
 T="build/obj/$ID"; rm -rf "$T"; mkdir -p "$T"
@@ -25,7 +26,7 @@ for f in "$DIR"/*.c sdk/src/vibe_sdk.c sdk/src/vibe_font.c; do
     -Isdk/include -Isdk/src $X -Wall -Wno-unused-function -c -o "$T/$(basename "$f" .c).o" "$f"
 done
 "$ZIG" wasm-ld --no-entry --export-dynamic --export=__heap_base --export=__data_end \
-  --shared-memory --max-memory=67108864 -z stack-size=262144 -o "build/$ID.wasm" "$T"/*.o
+  --shared-memory --max-memory=67108864 -z stack-size=262144 $LDFLAGS -o "build/$ID.wasm" "$T"/*.o
 echo "built build/$ID.wasm ($(( $(wc -c < "build/$ID.wasm") / 1024 )) KB)"
 
 # the plugin's package: <id>.wasm + <id>.json in a zip (or drop the .wasm alone – it then shows its id as its name);

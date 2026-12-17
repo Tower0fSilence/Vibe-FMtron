@@ -1,0 +1,347 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- VIBE FMTRON bank editor: pick the 33 tape instruments the .wasm carries (or upload your
+     own WAVs), then download a patched vibe-fmtron.wasm and drop it on the VIBE FM window.
+     The bank tables are patched in place (docs/bank/vb-wasm.js); the firmware is unchanged. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VIBE FMTRON bank editor</title>
+<style>
+:root { --bg:#14110d; --panel:#1e1913; --line:#3a3128; --ink:#e8ddc8; --dim:#9a8d78; --acc:#e0a43c; --ok:#7fc36b; --bad:#d05a4a; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.4 "Segoe UI", system-ui, sans-serif; }
+header { padding:14px 20px; border-bottom:1px solid var(--line); display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+h1 { font-size:18px; margin:0; letter-spacing:.06em; }
+h1 span { color:var(--acc); }
+header .sp { flex:1; }
+button { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:7px 12px; cursor:pointer; font:inherit; }
+button:hover:not(:disabled) { border-color:var(--acc); }
+button:disabled { opacity:.45; cursor:default; }
+button.go { background:var(--acc); color:#241a08; border-color:var(--acc); font-weight:600; }
+main { display:grid; grid-template-columns: 340px 1fr; gap:16px; padding:16px 20px; }
+section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; min-width:0; }
+h2 { font-size:13px; text-transform:uppercase; letter-spacing:.12em; color:var(--dim); margin:0 0 10px; }
+#sources li, #slots li { list-style:none; }
+#sources ul, #slots ul { margin:0; padding:0; }
+.src { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; cursor:pointer; border:1px solid transparent; }
+.src:hover { background:#262019; }
+.src.sel { border-color:var(--acc); background:#2b241a; }
+.src .n { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.src .z { color:var(--dim); font-size:12px; }
+#slots ul { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:8px; }
+.slot { border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; background:#191510; }
+.slot.sel { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
+.slot.changed { border-color:var(--ok); }
+.slot .i { color:var(--dim); font-size:11px; }
+.slot .n { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.slot .w { font-size:11px; color:var(--dim); min-height:15px; }
+.slot .w.bad { color:var(--bad); }
+#log { margin-top:10px; font-size:12px; color:var(--dim); max-height:120px; overflow:auto; white-space:pre-wrap; }
+#log .bad { color:var(--bad); }
+#log .ok { color:var(--ok); }
+.hint { color:var(--dim); font-size:12px; margin:8px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>VIBE <span>FMTRON</span> bank editor</h1>
+  <span id="status">loading…</span>
+  <span class="sp"></span>
+  <label class="src" style="cursor:default">Your WAVs <input id="wavIn" type="file" accept="audio/*,.wav" multiple hidden><button id="wavBtn" disabled>+ Upload WAV</button></label>
+  <button id="resetBtn" disabled>Reset all</button>
+  <button id="dlBtn" class="go" disabled>Download .wasm</button>
+</header>
+<main>
+  <section>
+    <h2>Sources</h2>
+    <ul id="sources"></ul>
+    <p class="hint">Click a source, then a slot on the right. Uploaded WAVs are trimmed, resampled and looped with the same packer as the bank.</p>
+  </section>
+  <section>
+    <h2>Slots (33 tape instruments)</h2>
+    <ul id="slots"></ul>
+    <div id="log"></div>
+  </section>
+</main>
+<script src="bank/vb-wasm.js"></script>
+<script>
+"use strict";
+/* --- the tape packer (same code as FMtron's editor: mirrors tools/gen_samples.py) ---- */
+const IMA_STEP = [7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767];
+const IMA_IDX = [-1,-1,-1,-1,2,4,6,8];
+function imaEncode(samples, loopStart) {
+  let pred = 0, idx = 0, stateLS = [0, 0];
+  const nib = [];
+  samples.forEach((x, n) => {
+    if (n === loopStart) stateLS = [pred, idx];
+    const step = IMA_STEP[idx];
+    let diff = x - pred, code = 0;
+    if (diff < 0) { code = 8; diff = -diff; }
+    let vd = step >> 3;
+    if (diff >= step) { code |= 4; diff -= step; vd += step; }
+    if (diff >= (step >> 1)) { code |= 2; diff -= step >> 1; vd += step >> 1; }
+    if (diff >= (step >> 2)) { code |= 1; diff -= step >> 2; vd += step >> 2; }
+    pred = Math.max(-32768, Math.min(32767, (code & 8) ? pred - vd : pred + vd));
+    idx = Math.max(0, Math.min(88, idx + IMA_IDX[code & 7]));
+    nib.push(code);
+  });
+  if (nib.length & 1) nib.push(0);
+  const out = new Uint8Array(nib.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = nib[2 * i] | (nib[2 * i + 1] << 4);
+  return { bytes: out, pred: stateLS[0], idx: stateLS[1] };
+}
+/* pitch period (samples) of the most periodic 120 ms window at `start`, or 0 */
+function detectPeriod(x, sr, start) {
+  const a = Math.max(0, Math.round(start));
+  let W = x.slice(a, a + Math.round(0.12 * sr));
+  if (W.length < Math.round(0.04 * sr)) W = x.slice(Math.max(0, x.length - Math.round(0.12 * sr)));
+  if (W.length < 160) return 0;
+  const lo = Math.max(16, Math.round(sr / 800)), hi = Math.min(Math.round(sr / 50), Math.floor(W.length / 2));
+  let bestP = 0, bestC = -1;
+  for (let p = lo; p <= hi; p++) {
+    const n = W.length - p;
+    if (n <= 0) break;
+    let sa = 0, sb = 0;
+    for (let i = 0; i < n; i++) { sa += W[i]; sb += W[i + p]; }
+    const ma = sa / n, mb = sb / n;
+    let num = 0, da = 0, db = 0;
+    for (let i = 0; i < n; i++) {
+      const va = W[i] - ma, vb = W[i + p] - mb;
+      num += va * vb; da += va * va; db += vb * vb;
+    }
+    const c = da > 1e-12 && db > 1e-12 ? num / Math.sqrt(da * db) : 0;
+    if (c > bestC) { bestC = c; bestP = p; }
+  }
+  return bestC > 0.6 && bestP > 0 ? bestP : 0;
+}
+/* 16 kHz mono floats -> { y (int16), ls, le } (same as the FM editor / the bank) */
+function packTape(src) {
+  const RATE = 16000;
+  const totalTarget = Math.round(0.5 * RATE) + Math.round(2.0 * RATE);
+  const srms = (v) => Math.sqrt(v.reduce((s, t) => s + t * t, 0) / Math.max(1, v.length));
+  const minLs = Math.round(0.35 * RATE);
+  let attack;
+  if (src.length < totalTarget + 1) {
+    attack = Math.min(Math.round(0.5 * RATE), Math.max(Math.round(0.05 * RATE), Math.floor(src.length / 3)));
+    attack = Math.max(minLs, attack);
+  } else {
+    const win = Math.max(32, Math.round(0.03 * RATE)), hop = Math.max(8, win >> 2);
+    const sustain = src.length > Math.round(1.2 * RATE)
+      ? srms(src.slice(Math.round(0.4 * RATE), Math.round(1.2 * RATE)))
+      : srms(src.slice(Math.floor(src.length / 3)));
+    attack = Math.round(0.5 * RATE);
+    for (let i = 0; i * hop < src.length; i++) {
+      const t = i * hop;
+      if (t < Math.round(0.12 * RATE)) continue;
+      if (t > Math.round(1.0 * RATE)) break;
+      if (sustain > 1e-9 && srms(src.slice(t, t + win)) > 0.5 * sustain) { attack = t; break; }
+    }
+    attack = Math.max(minLs, Math.min(Math.round(0.90 * RATE), attack));
+    const p0 = detectPeriod(src, RATE, Math.max(0, attack - Math.round(0.05 * RATE)));
+    if (p0 > 0) attack = Math.max(minLs, Math.round(attack / p0) * p0);
+  }
+  const ls = attack;
+  let L = totalTarget - ls;
+  if (L < Math.round(0.2 * RATE)) L = Math.round(0.2 * RATE);
+  const p0 = detectPeriod(src, RATE, Math.max(0, ls - Math.round(0.05 * RATE)));
+  if (p0 > 0) L = Math.max(Math.round(1.0 * RATE), Math.floor(L / p0) * p0);
+  let xf = Math.max(Math.round(0.10 * RATE), p0 > 0 ? 2 * p0 : 0);
+  xf = Math.max(16, Math.min(xf, Math.floor(L / 3)));
+  const need = ls + L + xf;
+  let B;
+  if (src.length >= need) B = src.slice(ls, need);
+  else {
+    const tail = src.slice(Math.max(0, src.length - Math.round(0.25 * RATE)));
+    B = src.slice();
+    while (B.length < need) B = B.concat(tail);
+    B = B.slice(ls, need);
+  }
+  const loopBody = B.slice(0, L);
+  const preLen = Math.min(xf, ls), preStart = ls - preLen, pad = xf - preLen;
+  for (let i = 0; i < xf; i++) {
+    const t = (i + 1) / xf;
+    const s = Math.sin(0.5 * Math.PI * t) ** 2;
+    const j = L - xf + i;
+    const pv = i >= pad ? src[preStart + (i - pad)] : 0;
+    loopBody[j] = loopBody[j] * (1 - s) + pv * s;
+  }
+  const atk = src.slice(0, attack);
+  while (atk.length < attack) atk.push(0);
+  const out = atk.concat(loopBody);
+  let peak = 0;
+  for (const v of out) peak = Math.max(peak, Math.abs(v));
+  if (peak < 1e-9) throw new Error("silent file");
+  const ref = Math.max(attack > 0 ? srms(out.slice(0, attack)) : 0, srms(out.slice(attack)), 1e-9);
+  let g = 0.12 / ref;
+  if (peak * g > 0.98) g = 0.98 / peak;
+  const y = out.map((v) => Math.max(-32768, Math.min(32767, Math.round(Math.max(-1, Math.min(1, v * g)) * 32767))));
+  const le = Math.min(y.length - 1, ls + loopBody.length - 1);
+  return { y, ls, le };
+}
+/* a decoded browser WAV -> one packed root for the bank */
+function packUserWav(samples, sr) {
+  const RATE = 16000;
+  let pk = 0; for (const v of samples) pk = Math.max(pk, Math.abs(v));
+  if (pk < 1e-9) throw new Error("silent file");
+  const thr = 0.02 * pk;
+  let a = samples.findIndex((v) => Math.abs(v) > thr);
+  a = Math.max(0, a - Math.round(0.006 * sr));
+  let b = samples.length;
+  while (b > a && Math.abs(samples[b - 1]) <= thr) b--;
+  b = Math.min(samples.length, b + Math.round(0.04 * sr));
+  let x = Array.from(samples.subarray(a, b));
+  if (sr !== RATE) {
+    const pyRound = (v) => { const f = Math.floor(v), r = v - f; return r > 0.5 ? f + 1 : r < 0.5 ? f : (f % 2 ? f + 1 : f); };
+    if (sr > RATE) {
+      const k = Math.max(1, pyRound(sr / RATE));
+      if (k > 1) { const y = new Array(x.length); for (let i = 0; i < x.length; i++) { let s = 0; for (let j = i; j < Math.min(x.length, i + k); j++) s += x[j]; y[i] = s / k; } x = y; }
+    }
+    const step = sr / RATE, last = x.length - 1, y = [];
+    for (let p = 0; p < last; p += step) { const i = Math.floor(p), f = p - i; y.push(x[i] * (1 - f) + x[i + 1] * f); }
+    x = y;
+  }
+  if (!x.length) throw new Error("clip too short after trim/resample");
+  const { y, ls, le } = packTape(x);
+  let seed = 20261212;
+  const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
+  const dith = y.map((v) => Math.max(-32768, Math.min(32767, v + Math.round((rnd() + rnd()) - 1))));
+  const enc = imaEncode(dith, ls);
+  return { adpcm: enc.bytes, n: y.length, ls, le, sr: RATE, root: 60, idx: enc.idx, pred: enc.pred, looped: 1 };
+}
+async function decodeUserWav(file) {
+  const buf = await file.arrayBuffer();
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+  try {
+    ctx.resume().catch(() => {});
+    const audio = await ctx.decodeAudioData(buf.slice(0));
+    const ch0 = audio.getChannelData(0);
+    let mono;
+    if (audio.numberOfChannels > 1) {
+      const ch1 = audio.getChannelData(1);
+      mono = new Float32Array(ch0.length);
+      for (let i = 0; i < ch0.length; i++) mono[i] = (ch0[i] + ch1[i]) / 2;
+    } else mono = ch0;
+    return { samples: mono, sr: audio.sampleRate };
+  } finally { ctx.close(); }
+}
+
+/* ------------------------------- the page ------------------------------- */
+const $ = (id) => document.getElementById(id);
+const log = (s, cls) => { const d = document.createElement("div"); if (cls) d.className = cls; d.textContent = s; $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight; };
+const state = { base: null, layout: null, w: null, bank: null, sources: [], assign: {}, selSrc: 0, selSlot: 0 };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function load() {
+  try {
+    state.base = new Uint8Array(await (await fetch("firmware/vibe-fmtron.wasm")).arrayBuffer());
+    state.layout = await (await fetch("bank/layout.json")).json();
+    reset();
+    $("status").textContent = `${state.bank.nInst - 9} instruments · ${state.bank.nZones} zones · base ${(state.base.length / 1024).toFixed(0)} KB`;
+    $("wavBtn").disabled = false;
+    $("resetBtn").disabled = false;
+    $("dlBtn").disabled = false;
+  } catch (e) {
+    $("status").textContent = "could not load the bank: " + e.message;
+    log(e.message, "bad");
+  }
+}
+function reset() {
+  state.w = openBank(state.base.slice(), state.layout);
+  state.bank = vbBank(state.w);
+  state.sources = [];
+  for (let i = 0; i < state.bank.nInst - 9; i++) {
+    const it = state.bank.inst(i);
+    const roots = [];
+    for (let j = 0; j < it.nz; j++) {
+      const z = state.bank.zone(it.z0 + j);
+      roots.push({ adpcm: state.bank.blobAt(z.off, Math.ceil(z.n / 2)), n: z.n, ls: z.ls, le: z.le,
+                   sr: z.sr, root: z.root, idx: z.idx, pred: z.pred, looped: z.looped });
+    }
+    state.sources.push({ name: it.name, roots });
+  }
+  state.assign = {};
+  for (let i = 0; i < 33; i++) state.assign[i] = i;
+  state.selSrc = 0; state.selSlot = 0;
+  render();
+}
+function render() {
+  const src = $("sources");
+  src.innerHTML = "";
+  state.sources.forEach((s, i) => {
+    const li = document.createElement("li");
+    li.className = "src" + (i === state.selSrc ? " sel" : "");
+    li.innerHTML = `<span class="n">${esc(s.name)}</span><span class="z">${s.roots.length} root${s.roots.length > 1 ? "s" : ""}${s.user ? " · yours" : ""}</span>`;
+    li.onclick = () => { state.selSrc = i; render(); };
+    src.appendChild(li);
+  });
+  const slots = $("slots");
+  slots.innerHTML = "";
+  for (let i = 0; i < 33; i++) {
+    const li = document.createElement("li");
+    const a = state.assign[i];
+    const changed = a !== i;
+    const s = state.sources[a];
+    li.className = "slot" + (i === state.selSlot ? " sel" : "") + (changed ? " changed" : "");
+    const base = state.sources[i];
+    const cap = slotCapacity(i);
+    const need = s.roots.length ? Math.max.apply(null, s.roots.map((r) => r.adpcm.length)) : 0;
+    const over = need > cap;
+    li.innerHTML = `<div class="i">${String(i + 1).padStart(2, "0")}${changed ? " · was " + esc(base.name) : ""}</div>` +
+                   `<div class="n">${esc(s.name)}</div>` +
+                   `<div class="w${over ? " bad" : ""}">${over ? "too big for this slot - will truncate" : ""}</div>`;
+    li.onclick = () => { state.selSlot = i; state.assign[i] = state.selSrc; apply(); render(); };
+    slots.appendChild(li);
+  }
+}
+function slotCapacity(i) {
+  const it = state.bank.inst(i);
+  let cap = 0;
+  for (let j = 0; j < it.nz; j++) {
+    const z = state.bank.zone(it.z0 + j);
+    const next = it.z0 + j + 1 < state.bank.nZones ? state.bank.zone(it.z0 + j + 1).off : z.off + Math.ceil(z.n / 2);
+    cap = Math.max(cap, next - z.off);
+  }
+  return cap;
+}
+function apply() {
+  state.w = openBank(state.base.slice(), state.layout);
+  state.bank = vbBank(state.w);
+  $("log").innerHTML = "";
+  for (let i = 0; i < 33; i++) {
+    const a = state.assign[i];
+    if (a === i) continue;
+    const s = state.sources[a];
+    const rep = replaceInstrument(state.bank, i, s.name, s.roots);
+    if (rep.truncated) log(`slot ${i + 1}: ${s.name} is longer than the slot - truncated (${rep.truncated} zone${rep.truncated > 1 ? "s" : ""})`, "bad");
+    else log(`slot ${i + 1}: ${s.name} (${rep.zones} zone${rep.zones > 1 ? "s" : ""})`, "ok");
+  }
+}
+$("resetBtn").onclick = () => reset();
+$("wavBtn").onclick = () => $("wavIn").click();
+$("wavIn").onchange = async (e) => {
+  for (const f of e.target.files) {
+    try {
+      const { samples, sr } = await decodeUserWav(f);
+      const root = packUserWav(samples, sr);
+      state.sources.push({ name: f.name.replace(/\.[^.]+$/, "").slice(0, 11).toUpperCase(), roots: [root], user: true });
+      log(`uploaded ${f.name} -> ${root.n} samples`, "ok");
+      state.selSrc = state.sources.length - 1;
+    } catch (err) { log(`could not pack ${f.name}: ${err.message}`, "bad"); }
+  }
+  e.target.value = "";
+  render();
+};
+$("dlBtn").onclick = () => {
+  const bytes = state.w.toBytes();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
+  a.download = "vibe-fmtron-custom.wasm";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+load();
+</script>
+</body>
+</html>
