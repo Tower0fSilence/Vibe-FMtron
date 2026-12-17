@@ -93,7 +93,7 @@ CATALOG = [
     ("extra/choir", "CHOIR", "", "", 1),
     ("extra/bear-sax/Bear_Sax/Samples", "BARI SAX", "", "looped", 5),
     ("extra/erhu/Samples/sus", "ERHU", "", "", 5),
-    ("extra/hang-full", "HANG", "", "", 5),
+    ("extra/hang-full", "HANG", "", "A3_04", 5),
     ("extra/tanpura", "TANPURA", "", "", 1),
     ("extra/conch", "CONCH", "", "", 1),
     ("extra/dist-guitar", "DIST GTR", "", "", 4),
@@ -332,6 +332,17 @@ def _smooth_rms(x, sr, win_s=0.04):
         out.append(math.sqrt(sum(v * v for v in seg) / max(1, len(seg))))
     return out, hop
 
+def _extend_tiled(x, n):
+    """Return list(x) repeated/truncated to length n."""
+    if n <= len(x):
+        return list(x[:n])
+    out = []
+    base = list(x)
+    while len(out) < n:
+        out.extend(base)
+    return out[:n]
+
+
 def pack_mellotron(x, sr, name=None):
     """Attack + loop -> (int16 samples, (ls, le) or None).
     Per-instrument loop start. Single clean loop (no mixed echo layer).
@@ -345,8 +356,30 @@ def pack_mellotron(x, sr, name=None):
         return math.sqrt(sum(t * t for t in v) / max(1, len(v)))
 
     # --- per-instrument attack/loop start ---
+    _LS_MIN = {
+        'HARP':0.80,'PIANO':0.80,'GRAND PIANO':0.90,'HONKY-TONK':0.70,
+        'TENOR SAX':0.75,'ALTO SAX':0.75,'SOPRANO SAX':0.75,'BARITONE SAX':0.75,
+        'CLARINET':0.70,'OBOE':0.70,'BASSOON':0.70,'FLUTE':0.60,'OBOE FLUTE':0.60,
+        'VIOLINS':0.70,'VIOLAS':0.70,'CELLOS':0.70,'STRING ENSEMBLE':0.70,'PIZZ SOLO':0.60,
+        'TRUMPET':0.70,'TROMBONE':0.70,'FRENCH HORN':0.70,'TUBA':0.70,'BRASS SECTION':0.70,
+        'GUITAR':0.70,'STEEL GUITAR':0.70,'NYLON GUITAR':0.70,'BASS':0.60,
+        'VIBES':0.50,'GLOCK':0.25,'MARIMBA':0.50,'XYLOPHONE':0.45,'CELESTA':0.45,
+        'MUSIC BOX':0.50,'KALIMBA':0.60,'STEEL DRUM':0.50,'HARP LUTE':0.70,'KOTO':0.60,'SITAR':0.70,
+        'ORGAN':0.40,'PIPE ORGAN':0.40,'ACCORDION':0.50,'CONCERTINA':0.50,'HARMONICA':0.50,
+        'BANDONEON':0.50,'OUD':0.60,'SHAMISEN':0.50,
+        'CHOIR':0.60,'GIRLS CHOIR':0.60,'WIND CHOIR':0.60,
+        'SAW':0.50,'SINE':0.20,'SQUARE':0.20,'GLASS':0.50,'BELL':0.50,'GONG':0.40,'ECHO':0.50,
+    }
+    _min_ls_s = 0.35
+    if name:
+        nm = str(name).upper()
+        for k,v in _LS_MIN.items():
+            if k == nm or k in nm or nm in k:
+                _min_ls_s = max(_min_ls_s, v)
+    _min_ls = int(_min_ls_s * sr)
     if len(src) < total_target + 1:
         attack = min(int(MELLO_ATTACK_S * sr), max(int(0.05 * sr), len(src) // 3))
+        attack = max(_min_ls, attack)
         loop_len = min(int(MELLO_LOOP_S * sr), max(int(0.2 * sr), len(src) - attack - 1))
     else:
         env, hop = _smooth_rms(src, sr, 0.03)
@@ -359,27 +392,6 @@ def pack_mellotron(x, sr, name=None):
             if sustain > 1e-9 and e > 0.5 * sustain:
                 attack = t
                 break
-        _LS_MIN = {
-            'HARP':0.80,'PIANO':0.80,'GRAND PIANO':0.90,'HONKY-TONK':0.70,
-            'TENOR SAX':0.75,'ALTO SAX':0.75,'SOPRANO SAX':0.75,'BARITONE SAX':0.75,
-            'CLARINET':0.70,'OBOE':0.70,'BASSOON':0.70,'FLUTE':0.60,'OBOE FLUTE':0.60,
-            'VIOLINS':0.70,'VIOLAS':0.70,'CELLOS':0.70,'STRING ENSEMBLE':0.70,'PIZZ SOLO':0.60,
-            'TRUMPET':0.70,'TROMBONE':0.70,'FRENCH HORN':0.70,'TUBA':0.70,'BRASS SECTION':0.70,
-            'GUITAR':0.70,'STEEL GUITAR':0.70,'NYLON GUITAR':0.70,'BASS':0.60,
-            'VIBES':0.50,'GLOCK':0.25,'MARIMBA':0.50,'XYLOPHONE':0.45,'CELESTA':0.45,
-            'MUSIC BOX':0.50,'KALIMBA':0.60,'STEEL DRUM':0.50,'HARP LUTE':0.70,'KOTO':0.60,'SITAR':0.70,
-            'ORGAN':0.40,'PIPE ORGAN':0.40,'ACCORDION':0.50,'CONCERTINA':0.50,'HARMONICA':0.50,
-            'BANDONEON':0.50,'OUD':0.60,'SHAMISEN':0.50,
-            'CHOIR':0.60,'GIRLS CHOIR':0.60,'WIND CHOIR':0.60,
-            'SAW':0.50,'SINE':0.20,'SQUARE':0.20,'GLASS':0.50,'BELL':0.50,'GONG':0.40,'ECHO':0.50,
-        }
-        _min_ls_s = 0.35
-        if name:
-            nm = str(name).upper()
-            for k,v in _LS_MIN.items():
-                if k == nm or k in nm or nm in k:
-                    _min_ls_s = max(_min_ls_s, v)
-        _min_ls = int(_min_ls_s * sr)
         attack = max(_min_ls, min(int(0.90 * sr), attack))
         p0, _pc0 = _detect_period(src, sr, start=max(0, attack - int(0.05*sr)))
         if p0 > 0:
@@ -387,36 +399,30 @@ def pack_mellotron(x, sr, name=None):
         loop_len = (int(MELLO_ATTACK_S * sr) + int(MELLO_LOOP_S * sr)) - attack
         loop_len = max(int(1.0 * sr), loop_len)
 
-    xf = max(8, int(MELLO_XFADE_S * sr))
-    o = min(attack, max(0, len(src) - loop_len))
-    loop_body = list(src[o:o+loop_len])
-    if len(loop_body) < loop_len:
-        # tile with crossfade if short
-        base = list(src[o:]) if o < len(src) else list(src)
-        if not base: base = [0.0]
-        # trim trailing near-silence so we don't loop dead air
-        if len(base) > int(0.2*sr):
-            base_rms = _srms(base) + 1e-9
-            be = len(base)
-            while be > int(0.2*sr) and _srms(base[be-int(0.02*sr):be]) < 0.05 * base_rms:
-                be -= int(0.01*sr)
-            base = base[:max(int(0.2*sr), be)]
-        outb=[]; pos=0
-        while len(outb) < loop_len:
-            chunk = base[:loop_len-len(outb)]
-            if not outb:
-                outb.extend(chunk)
-            else:
-                ov=min(xf, len(outb), len(chunk))
-                for i in range(ov):
-                    t=(i+1)/ov
-                    a=math.cos(t*math.pi*0.5); b=math.sin(t*math.pi*0.5)
-                    outb[-ov+i]=outb[-ov+i]*a + chunk[i]*b
-                outb.extend(chunk[ov:])
-            if len(chunk) >= len(base): break
-        while len(outb) < loop_len:
-            outb.append(outb[-1] if outb else 0.0)
-        loop_body = outb[:loop_len]
+    # --- contiguous loop construction (correct seam) ---
+    # Loop start ls = attack. Loop play length L = total_target - ls.
+    # Build B = natural source[ls : ls+L+O]; blend B[L:L+O] into B[0:O]
+    # with an equal-power fade, keep B[0:L]. This makes the loop wrap
+    # continuous (no click at loop end -> loop start).
+    ls = attack
+    L = total_target - ls
+    if L < int(0.2 * sr):
+        L = int(0.2 * sr)
+    O = min(max(16, int(0.005 * sr)), L // 4)
+    p0, _pc0 = _detect_period(src, sr, start=max(0, ls - int(0.05 * sr)))
+    if p0 and p0 > 0 and 2 * p0 < O:
+        O = 2 * p0
+    O = max(16, min(O, L // 4))
+    need = ls + L + O
+    if len(src) >= need:
+        B = list(src[ls:need])
+    else:
+        B = _extend_tiled(src, need)[ls:need]
+    loop_body = list(B[:L])
+    for i in range(min(O, L)):
+        t = i / max(1, O - 1)
+        s = math.sin(0.5 * math.pi * t) ** 2
+        loop_body[i] = B[i] * (1.0 - s) + B[L + i] * s
 
     # flatten to steady sustain (reduce decay sawtooth)
     atk_tail = src[max(0, attack - int(0.05 * sr)):attack] if len(src) >= attack else src[:max(1,len(src)//3)]
@@ -436,55 +442,12 @@ def pack_mellotron(x, sr, name=None):
         flat[i]=v*g
     loop_body=flat
 
-    # phase-align seam by rotation (find best end->start match)
-    p,_=_detect_period(loop_body, sr, start=min(len(loop_body)//3, int(0.3*sr)))
-    Nsrch = min(int(0.05*sr), max(80, len(loop_body)//10))
-    end_seg = loop_body[-Nsrch:]
-    ref = _srms(end_seg) + 1e-9
-    best_k, best_d = 0, 1e18
-    stepk = max(1, (p//4) if p and p>0 else 16)
-    for k in range(0, min(len(loop_body)-Nsrch, int(0.5*sr)), stepk):
-        ss = loop_body[k:k+Nsrch]
-        if len(ss) < Nsrch: break
-        d = _srms([end_seg[i]-ss[i] for i in range(Nsrch)]) / ref
-        d += 0.3 * abs(end_seg[-1]-ss[0]) / ref
-        if d < best_d: best_d, best_k = d, k
-    if best_k > 0:
-        loop_body = loop_body[best_k:] + loop_body[:best_k]
-
-    # wrap: short overlap-add for seam continuity (long overlap creates delay/comb artifacts).
-    # Phase-aligned seam search above does the real work; this just smooths the join.
-    N = min(max(int(0.005 * sr), 16), loop_len // 4)
-    tail = loop_body[loop_len - N:loop_len]
-    for i in range(N):
-        t = i / max(1, N - 1)
-        fo = math.cos(t * math.pi * 0.5)  # 1->0
-        fi = math.sin(t * math.pi * 0.5)  # 0->1
-        loop_body[i] = tail[i] * fo + loop_body[i] * fi
-    actual_loop_len = loop_len - N
-    loop_body_play = loop_body[:actual_loop_len]
-    pad = loop_len - len(loop_body_play)
-    if pad > 0:
-        loop_body = loop_body_play + loop_body_play[:pad]
-    else:
-        loop_body = loop_body_play
-    loop_len_play = actual_loop_len
-
-    # assemble attack + loop
+    # assemble attack + loop (natural junction: attack end -> loop start are
+    # adjacent samples in the source; no slope hacks)
     atk = list(src[:attack])
     if len(atk) < attack: atk = atk + [0.0]*(attack-len(atk))
-    # junction: slope-matched micro blend (no big crossfade) so attack leads into loop_body[0]
-    slope0 = (loop_body[1] - loop_body[0]) if len(loop_body) > 1 else 0.0
-    M = min(max(16, int(0.004 * sr)), attack // 4, max(1, len(loop_body) // 4))
-    for i in range(M):
-        j = attack - M + i
-        t = (i + 1) / M
-        dist = attack - j  # M..1
-        target = loop_body[0] - slope0 * dist
-        atk[j] = atk[j] * (1.0 - t) + target * t
-
     out = atk + loop_body
-    target_len = attack + loop_len
+    target_len = attack + len(loop_body)
     if len(out) < target_len:
         out = out + [out[-1] if out else 0.0]*(target_len-len(out))
     out = out[:target_len]
@@ -498,7 +461,7 @@ def pack_mellotron(x, sr, name=None):
     out = [max(-1.0, min(1.0, v*g)) for v in out]
     s_i16 = [max(-32768, min(32767, int(round(v*32767.0)))) for v in out]
     ls = attack
-    actual_ll = loop_len_play if 'loop_len_play' in locals() else len(loop_body)
+    actual_ll = len(loop_body)
     le = min(len(s_i16) - 1, ls + actual_ll - 1)
     return s_i16, (ls, le)
 
