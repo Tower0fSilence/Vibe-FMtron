@@ -383,6 +383,24 @@ def _spectral_fp(w):
     return fp
 
 
+def _tape_out(x, sr, drive=1.6):
+    """Tape saturation (soft, symmetric) + the Mellotron-style output filter:
+    rumble below ~100 Hz gone, gentle two-pole rolloff above ~5.5 kHz."""
+    th = math.tanh(drive)
+    a_hp = math.exp(-2 * math.pi * 100.0 / sr)
+    a_lp = math.exp(-2 * math.pi * 5500.0 / sr)
+    out = []
+    hp = lp1 = lp2 = 0.0
+    for v in x:
+        v = math.tanh(drive * v) / th
+        hp = a_hp * hp + (1 - a_hp) * v
+        v = v - hp
+        lp1 = a_lp * lp1 + (1 - a_lp) * v
+        lp2 = a_lp * lp2 + (1 - a_lp) * lp1
+        out.append(lp2)
+    return out
+
+
 def pack_mellotron(x, sr, name=None):
     """Attack + loop -> (int16 samples, (ls, le) or None).
     Per-instrument loop start. Single clean loop (no mixed echo layer).
@@ -522,6 +540,7 @@ def pack_mellotron(x, sr, name=None):
     # adjacent samples in the source)
     atk = list(src[:ls])
     out = atk + loop_body
+    out = _tape_out(out, sr)
 
     peak = max((abs(v) for v in out), default=0.0)
     if peak < 1e-9:
