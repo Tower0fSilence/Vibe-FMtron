@@ -25,13 +25,13 @@ section { background:var(--panel); border:1px solid var(--line); border-radius:1
 h2 { font-size:13px; text-transform:uppercase; letter-spacing:.12em; color:var(--dim); margin:0 0 10px; }
 #sources li, #slots li { list-style:none; }
 #sources ul, #slots ul { margin:0; padding:0; }
-.src { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; cursor:pointer; border:1px solid transparent; }
+.src { display:flex; width:100%; align-items:center; gap:8px; padding:6px 8px; border-radius:6px; cursor:pointer; border:1px solid transparent; background:none; color:inherit; font:inherit; text-align:left; }
 .src:hover { background:#262019; }
 .src.sel { border-color:var(--acc); background:#2b241a; }
 .src .n { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .src .z { color:var(--dim); font-size:12px; }
 #slots ul { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:8px; }
-.slot { border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; background:#191510; }
+.slot { display:block; width:100%; border:1px solid var(--line); border-radius:8px; padding:8px 10px; cursor:pointer; background:#191510; color:inherit; font:inherit; text-align:left; }
 .slot.sel { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc) inset; }
 .slot.changed { border-color:var(--ok); }
 .slot .i { color:var(--dim); font-size:11px; }
@@ -271,27 +271,31 @@ function render() {
   src.innerHTML = "";
   state.sources.forEach((s, i) => {
     const li = document.createElement("li");
-    li.className = "src" + (i === state.selSrc ? " sel" : "");
-    li.innerHTML = `<span class="n">${esc(s.name)}</span><span class="z">${s.roots.length} root${s.roots.length > 1 ? "s" : ""}${s.user ? " · yours" : ""}</span>`;
-    li.onclick = () => { state.selSrc = i; render(); };
+    const btn = document.createElement("button");
+    btn.className = "src" + (i === state.selSrc ? " sel" : "");
+    btn.innerHTML = `<span class="n">${esc(s.name)}</span><span class="z">${s.roots.length} root${s.roots.length > 1 ? "s" : ""}${s.user ? " · yours" : ""}</span>`;
+    btn.onclick = () => { state.selSrc = i; render(); };
+    li.appendChild(btn);
     src.appendChild(li);
   });
   const slots = $("slots");
   slots.innerHTML = "";
   for (let i = 0; i < 33; i++) {
     const li = document.createElement("li");
+    const btn = document.createElement("button");
     const a = state.assign[i];
     const changed = a !== i;
     const s = state.sources[a];
-    li.className = "slot" + (i === state.selSlot ? " sel" : "") + (changed ? " changed" : "");
+    btn.className = "slot" + (i === state.selSlot ? " sel" : "") + (changed ? " changed" : "");
     const base = state.sources[i];
     const cap = slotCapacity(i);
     const need = s.roots.length ? Math.max.apply(null, s.roots.map((r) => r.adpcm.length)) : 0;
     const over = need > cap;
-    li.innerHTML = `<div class="i">${String(i + 1).padStart(2, "0")}${changed ? " · was " + esc(base.name) : ""}</div>` +
+    btn.innerHTML = `<div class="i">${String(i + 1).padStart(2, "0")}${changed ? " · was " + esc(base.name) : ""}</div>` +
                    `<div class="n">${esc(s.name)}</div>` +
                    `<div class="w${over ? " bad" : ""}">${over ? "too big for this slot - will truncate" : ""}</div>`;
-    li.onclick = () => { state.selSlot = i; state.assign[i] = state.selSrc; apply(); render(); };
+    btn.onclick = () => { state.selSlot = i; state.assign[i] = state.selSrc; apply(); render(); };
+    li.appendChild(btn);
     slots.appendChild(li);
   }
 }
