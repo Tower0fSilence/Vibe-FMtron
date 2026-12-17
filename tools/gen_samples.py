@@ -319,6 +319,16 @@ def _detect_period(x, sr, start=0):
         if c > best_c: best_c, best_p = c, p
     return (best_p, best_c) if best_c > 0.6 and best_p > 0 else (0, 0.0)
 
+def _smooth_rms(x, sr, win_s=0.04):
+    win = max(32, int(win_s * sr))
+    hop = max(8, win // 4)
+    out = []
+    for i in range(0, len(x), hop):
+        seg = x[i:i + win]
+        out.append(math.sqrt(sum(v * v for v in seg) / max(1, len(seg))))
+    return out, hop
+
+
 def _extend_tail(x, n, sr):
     """Return x extended to length n by repeating its tail (never its attack):
     a decaying source keeps decaying instead of re-attacking."""
@@ -373,48 +383,10 @@ def _spectral_fp(w):
     return fp
 
 
-def _diffuse(x, sr, wet=0.10):
-    """Small circular diffuse tail (Schroeder combs + allpass over the loop, wrapped,
-    so the loop stays closed): glues the repeat without a distinct reverb hit."""
-    n = len(x)
-    if n < int(0.2 * sr):
-        return list(x)
-    def comb(buf, d, g):
-        out = [0.0] * len(buf)
-        ring = [0.0] * d
-        for i in range(len(buf)):
-            k = i % d
-            v = ring[k]
-            out[i] = buf[i] + g * v
-            ring[k] = out[i]
-        return out
-    def allpass(buf, d, g):
-        out = [0.0] * len(buf)
-        ring = [0.0] * d
-        for i in range(len(buf)):
-            k = i % d
-            v = ring[k]
-            o = -g * buf[i] + v
-            out[i] = o
-            ring[k] = buf[i] + g * o
-        return out
-    wet_sig = [0.0] * (2 * n)
-    for d, g in ((int(0.0297 * sr), 0.77), (int(0.0371 * sr), 0.75), (int(0.0411 * sr), 0.73)):
-        c = comb(x + x, d, g)[n:]
-        for i in range(n):
-            wet_sig[i] += c[i] / 3.0
-    for d, g in ((int(0.0050 * sr), 0.70), (int(0.0017 * sr), 0.70)):
-        wet_sig = allpass(wet_sig, d, g)
-    wr = math.sqrt(sum(v * v for v in wet_sig) / n) + 1e-12
-    xr = math.sqrt(sum(v * v for v in x) / n) + 1e-12
-    k = wet * xr / wr
-    return [x[i] * (1.0 - wet) + wet_sig[i] * k for i in range(n)]
-
-
 def pack_mellotron(x, sr, name=None):
     """Attack + loop -> (int16 samples, (ls, le) or None).
-    Finds the region whose end matches its start (phase, level, spectrum), then fades
-    the end into the pre-loop material so the wrap is continuous by construction."""
+    Per-instrument loop start. Single clean loop (no mixed echo layer).
+    Wide crossfades, phase-aligned seam, exact boundary continuity."""
     if not x:
         raise ValueError("pack_mellotron: empty clip")
     src = list(x)
@@ -445,76 +417,47 @@ def pack_mellotron(x, sr, name=None):
             if k == nm or k in nm or nm in k:
                 _min_ls_s = max(_min_ls_s, v)
     _min_ls = int(_min_ls_s * sr)
+    if len(src) < total_target + 1:
+        attack = min(int(MELLO_ATTACK_S * sr), max(int(0.05 * sr), len(src) // 3))
+        attack = max(_min_ls, attack)
+    else:
+        env, hop = _smooth_rms(src, sr, 0.03)
+        sustain = _srms(src[int(0.4*sr):int(1.2*sr)]) if len(src) > int(1.2*sr) else _srms(src[len(src)//3:])
+        attack = int(MELLO_ATTACK_S * sr)
+        for i, e in enumerate(env):
+            t = i * hop
+            if t < int(0.12 * sr): continue
+            if t > int(1.0 * sr): break
+            if sustain > 1e-9 and e > 0.5 * sustain:
+                attack = t
+                break
+        attack = max(_min_ls, min(int(0.90 * sr), attack))
+        p0, _pc0 = _detect_period(src, sr, start=max(0, attack - int(0.05*sr)))
+        if p0 > 0:
+            attack = max(_min_ls, int(round(attack / p0)) * p0)
 
-    # --- loop finder ---
-    # The loop is [ls, ls+L). Its end must continue into its start: same phase,
-    # level and spectrum. Search the region from the instrument's floor up to
-    # 1.5 s (keeping >= 1.0 s of loop) for the best-matching pair, then fade the
-    # end into the material just before ls so the wrap is continuous.
-    ls_max = min(len(src) - int(1.0 * sr), int(1.5 * sr), total_target - int(1.0 * sr))
-    ls = L = None
-    if ls_max > _min_ls:
-        W = int(0.06 * sr)
-        ext = _extend_tail(src, ls_max + total_target + W, sr)
-        cands = []
-        for cand in range(_min_ls, ls_max + 1, 160):
-            w0 = src[cand:cand + W]
-            r0 = _srms(w0)
-            if r0 < 1e-4:
-                continue
-            l0 = total_target - cand
-            for ll in range(l0, max(int(1.0 * sr), l0 - 640), -32):
-                w1 = ext[cand + ll:cand + ll + W]
-                ma = sum(w0) / W; mb = sum(w1) / W
-                num = da = db = 0.0
-                for i in range(W):
-                    a = w0[i] - ma; b = w1[i] - mb
-                    num += a * b; da += a * a; db += b * b
-                c = num / math.sqrt(da * db) if da > 1e-12 and db > 1e-12 else 0.0
-                lvl = abs(math.log((_srms(w1) + 1e-9) / (r0 + 1e-9)))
-                step = abs(ext[cand + ll] - src[cand])       # the wrap step itself
-                # prefer the earliest region among near-equal matches (keeps sustain level)
-                cands.append((2.0 * (1 - c) + 2.0 * lvl + 1.5 * math.log(1.0 + step / (r0 + 1e-9))
-                              + 0.15 * (cand - _min_ls) / sr, cand, ll))
-        cands.sort()
-        best = None
-        for sc, cand, ll in cands[:8]:
-            f0 = _spectral_fp(src[cand:cand + W])
-            f1 = _spectral_fp(ext[cand + ll:cand + ll + W])
-            spec = sum(abs(a - b) for a, b in zip(f0, f1)) / len(f0)
-            cost = sc + 0.8 * spec
-            if best is None or cost < best[0]:
-                best = (cost, cand, ll)
-        if best:
-            _, ls, L = best
-            # fine lag refinement at one-sample steps: the true period is not an
-            # integer, so the coarse 32-sample grid leaves a slow phase drift that
-            # is heard as an echo on sustained tones
-            w0 = src[ls:ls + W]
-            best_l, best_c = L, -2.0
-            for ll in range(max(int(1.0 * sr), L - 32), min(total_target - ls, L + 32) + 1):
-                w1 = ext[ls + ll:ls + ll + W]
-                ma = sum(w0) / W; mb = sum(w1) / W
-                num = da = db = 0.0
-                for i in range(W):
-                    a = w0[i] - ma; b = w1[i] - mb
-                    num += a * b; da += a * a; db += b * b
-                c = num / math.sqrt(da * db) if da > 1e-12 and db > 1e-12 else 0.0
-                if c > best_c:
-                    best_c, best_l = c, ll
-            L = best_l
-    if ls is None:                      # very short source: no room for a finder
-        ls = min(_min_ls, max(800, len(src) // 3))
-        L = max(int(0.2 * sr), total_target - ls)
-
-    # short equal-power fade of the loop end into the material just before ls:
-    # the last sample becomes src[ls-1], so the wrap to src[ls] continues it
+    # --- loop construction (seamless wrap) ---
+    # Loop start ls = attack; loop play length L = total_target - ls, a whole
+    # number of periods when the source is pitched. The loop end is crossfaded
+    # into the material just BEFORE ls (equal power), so the last sample morphs
+    # into src[ls-1] and the wrap to src[ls] continues the waveform by
+    # construction (a correct loop needs no phase/level luck).
+    ls = attack
+    L = total_target - ls
+    if L < int(0.2 * sr):
+        L = int(0.2 * sr)
     p0, _pc0 = _detect_period(src, sr, start=max(0, ls - int(0.05 * sr)))
-    xf = 2 * p0 if p0 > 0 else 0
-    xf = max(16, min(max(int(0.008 * sr), xf), int(0.016 * sr), L // 8))
-    ext = _extend_tail(src, ls + L + xf, sr)
-    loop_body = ext[ls:ls + L]
-    pre = ext[max(0, ls - xf):ls]
+    if p0 > 0:
+        L = max(int(1.0 * sr), (L // p0) * p0)
+    xf = max(int(0.10 * sr), 2 * p0 if p0 > 0 else 0)
+    xf = max(16, min(xf, L // 3))
+    need = ls + L + xf
+    if len(src) >= need:
+        B = list(src[ls:need])
+    else:
+        B = _extend_tail(src, need, sr)[ls:need]
+    loop_body = list(B[:L])
+    pre = src[max(0, ls - xf):ls]
     if len(pre) < xf:
         pre = [0.0] * (xf - len(pre)) + pre
     for i in range(xf):
@@ -522,22 +465,24 @@ def pack_mellotron(x, sr, name=None):
         s = math.sin(0.5 * math.pi * t) ** 2
         j = L - xf + i
         loop_body[j] = loop_body[j] * (1.0 - s) + pre[i] * s
-    loop_body = _diffuse(loop_body, sr)
 
     # assemble attack + loop (natural junction: attack end -> loop start are
-    # adjacent samples in the source)
-    atk = list(src[:ls])
+    # adjacent samples in the source; no slope hacks)
+    atk = list(src[:attack])
+    if len(atk) < attack: atk = atk + [0.0]*(attack-len(atk))
     out = atk + loop_body
 
     peak = max((abs(v) for v in out), default=0.0)
     if peak < 1e-9:
         return [0]*len(out), None
-    ref = max(_srms(out[:ls]) if ls > 0 else 0.0, _srms(out[ls:]), 1e-9)
+    ref = max(_srms(out[:attack]) if attack>0 else 0.0, _srms(out[attack:]), 1e-9)
     g = 0.12 / ref
     if peak*g > 0.98: g = 0.98/peak
     out = [max(-1.0, min(1.0, v*g)) for v in out]
     s_i16 = [max(-32768, min(32767, int(round(v*32767.0)))) for v in out]
-    le = min(len(s_i16) - 1, ls + len(loop_body) - 1)
+    ls = attack
+    actual_ll = len(loop_body)
+    le = min(len(s_i16) - 1, ls + actual_ll - 1)
     return s_i16, (ls, le)
 
 def resample_hq(x, sr, to):
