@@ -646,7 +646,7 @@ class Bank:
         for note, p in roots:
             sr, x = sio.read_any_wav(p)
             x = trim(x, sr)
-            x = sio.resample(x, sr, MELLO_RATE)
+            x = resample_hq(x, sr, MELLO_RATE)
             s_i16, loop = pack_mellotron(x, MELLO_RATE, name=name)
             self.add_zone(s_i16, loop, MELLO_RATE, note)
         self.insts.append((name, z0, len(self.zones) - z0))
