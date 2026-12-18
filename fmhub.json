@@ -9,6 +9,5 @@
   "cheat": "https://tower0fsilence.github.io/Vibe-FMtron/cheat.html",
   "image": "docs/card.png",
   "color": "#A8D8EA",
-  "sounds": "CC0 1.0 throughout: Versilian VSCO 2 CE + VCSL (23/33), Karoryfer, FreePats, singles, tape hiss. Full inventory in CLEARED_BANKS.md.",
-  "displayname": "VIBE-FMTRON"
+  "sounds": "CC0: Versilian VSCO 2 CE + VCSL, Karoryfer, FreePats, singles, tape hiss"
 }
