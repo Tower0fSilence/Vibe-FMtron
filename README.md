@@ -14,7 +14,7 @@ vendored under `sdk/`).
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/cheat.html"><b>Cheat sheet</b></a> ·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/emulator.html"><b>Emulator</b></a> ·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/editor.html"><b>Editor &amp; Installer</b></a> ·
-<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.15.49"><b>Download v0.15.49</b></a>
+<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.15.50"><b>Download v0.15.50</b></a>
 </p>
 
 ## Vibe FM additions
