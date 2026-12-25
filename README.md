@@ -14,7 +14,7 @@ vendored under `sdk/`).
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/cheat.html"><b>Cheat sheet</b></a> Â·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/emulator.html"><b>Emulator</b></a> Â·
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/editor.html"><b>Editor &amp; Installer</b></a> Â·
-<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.15.50"><b>Download v0.15.50</b></a>
+<a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.15.51"><b>Download v0.15.51</b></a>
 </p>
 
 ## Vibe FM additions
@@ -107,10 +107,10 @@ does what its caption says.
 ## Credits (samples and rights)
 
 `vibe-fmtron/samples_data.h` is **generated locally** by `tools/gen_samples.py`
-(not committed) from CC0 1.0 sources. Every sample in the bank is CC0 1.0 —
+(not committed) from CC0 1.0 sources. Every sample in the bank is CC0 1.0 ï¿½
 free for any use, no attribution required (sources named below):
 
-- **Versilian Studios — VSCO 2 CE + VCSL (CC0 1.0)** (23 of 33 instruments, plus TAPE/ETHNIC/ORCHESTRAL/FOUND drum kits):
+- **Versilian Studios ï¿½ VSCO 2 CE + VCSL (CC0 1.0)** (23 of 33 instruments, plus TAPE/ETHNIC/ORCHESTRAL/FOUND drum kits):
   - VSCO 2 CE: flute, oboe, clarinet, bassoon, violin/viola/cello sections, horn, trumpet, trombone, tuba, harp, glockenspiel, marimba, xylophone, tubular bells.
   - VCSL: tenor sax, pipe organ, Yamaha upright, bowed vibraphone (VCSL raw files), plus VCSL kit lanes.
 - **Karoryfer Samples (CC0)**: Bear Sax (baritone sax), erhu. Drum kits: Gogodze I (GHANA), Big Rusty (RUSTY), Swirly Drums brushed kit (SWIRLY), Big Rusty brush articulations (RUSTY BRUSH).

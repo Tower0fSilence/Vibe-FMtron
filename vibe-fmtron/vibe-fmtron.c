@@ -61,7 +61,19 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
        P_WOW1, P_WOW2, P_WOW3, P_WOW4, P_WOW5,                /* per tape-track wow (slow pitch wander) */
        P_FLUT1, P_FLUT2, P_FLUT3, P_FLUT4, P_FLUT5,            /* per tape-track flutter (fast pitch wobble) */
        P_WEAR1, P_WEAR2, P_WEAR3, P_WEAR4, P_WEAR5,            /* per tape-track wear (dropouts, jitter, crackle) */
-       P_DRUMKIT,                                              /* drum kit: TAPE / ETHNIC / ORCHESTRAL (device defaults) + FOUND / GHANA / RUSTY (Editor) */
+       P_DRUMKIT,                                              /* drum kit: TAPE/ETHNIC/ORCHESTRAL defaults + extras in Editor */
+       /* Melancholytron-inspired performance controls (default-neutral) */
+       P_DARK1, P_DARK2, P_DARK3, P_DARK4, P_DARK5,           /* Darkness: pitch down 0..36 semitones */
+       P_CTX1, P_CTX2, P_CTX3, P_CTX4, P_CTX5,                /* Context: instability/wobble/pitch-env amount 0..1 */
+       P_CLOUD1, P_CLOUD2, P_CLOUD3, P_CLOUD4, P_CLOUD5,      /* Clouding: resonant LP darkness 0..1 */
+       P_STRESS1, P_STRESS2, P_STRESS3, P_STRESS4, P_STRESS5, /* Stress: resonant HP tension 0..1 */
+       P_WEIGHT1, P_WEIGHT2, P_WEIGHT3, P_WEIGHT4, P_WEIGHT5,/* Weight: body/low shelf 0..1 */
+       P_FOCUS1, P_FOCUS2, P_FOCUS3, P_FOCUS4, P_FOCUS5,      /* Focus: clarity/presence 0..1 */
+       P_LOOM,                                                  /* Looming: expression/volume swell 0..1 (1 = full) */
+       P_TAPESTOP, P_TSTOPMS, P_TSTARTMS,                     /* #1 tape stop/start: on, stop ms, start ms */
+       P_HALFSPEED, P_TAPEEND,                                /* #3 half-speed latch, tape end mode 0=8s stop 1=loop */
+       P_DLYFREEZE, P_REVFREEZE,                              /* #2 freeze delay/reverb */
+       P_LINGER_RESTART,                                      /* auto-restart tape while held after fade/end */
        P_COUNT };
 #define PENVA(t) (P_ENVA1 + (t))   /* per tape-track ENV/ARP/filter/sends, t=0..4 (sends/mix t=0..5 incl. drums) */
 #define PENVD(t) (P_ENVD1 + (t))
@@ -88,6 +100,12 @@ enum { P_MASTER, P_BPM, P_AUXIN, P_BFILT, P_BSAT, P_BNOISE, P_BMOTOR, P_MOTMODE,
 #define PWOW(t)  (P_WOW1 + (t))
 #define PFLUT(t) (P_FLUT1 + (t))
 #define PWEAR(t) (P_WEAR1 + (t))
+#define PDARK(t)  (P_DARK1 + (t))
+#define PCTX(t)   (P_CTX1 + (t))
+#define PCLOUD(t) (P_CLOUD1 + (t))
+#define PSTRESS(t)(P_STRESS1 + (t))
+#define PWEIGHT(t)(P_WEIGHT1 + (t))
+#define PFOCUS(t) (P_FOCUS1 + (t))
 static const char *const MOTOR_MODES[3] = { "KEY", "AFTER", "FREE" };
 static const char *const SPEED_MODES[3] = { "1/2", "1X", "2X" };
 static const char *const DRUMKIT_MODES[8] = { "TAPE", "ETHNIC", "ORCHESTRAL", "FOUND", "GHANA", "RUSTY", "SWIRLY", "RUSTY BRUSH" };
@@ -157,9 +175,9 @@ static const char *const GROUPS[P_COUNT] = {
 };
 /* The Sloop-layer parameters (ENV/LFO/ARP/filter/sends) are generated into PARAMS_ALL at init,
  * in enum order after the literal base list (ids are permanent either way). */
-static vibe_param PARAMS_ALL[160];
-static const char *GROUPS_ALL[160];
-static char xids[160][20], xnames[160][28], xgrps[160][18];
+static vibe_param PARAMS_ALL[256];
+static const char *GROUPS_ALL[256];
+static char xids[256][20], xnames[256][28], xgrps[256][18];
 static const char *const ARP_MODES[5] = { "OFF", "UP", "DOWN", "UPDN", "RAND" };
 static const char *const ARP_RATES[4] = { "1", "2", "4", "8" };
 static const char *const ARP_OCTS[3] = { "1", "2", "3" };
@@ -275,6 +293,38 @@ static void build_params(void)
     xcopy(nm + L, " Wear", 28 - L); xadd(PWEAR(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
   }
   xadd(P_DRUMKIT, "drum_kit", "Drum Kit", "DRUMS · KIT", 0.0f, 7.0f, 0.0f, "", 8, DRUMKIT_MODES);
+  /* Melancholytron-inspired controls */
+  static const char *TSTOP_MODES[] = { "RUN", "STOP" };
+  static const char *HALF_MODES[] = { "OFF", "HALF" };
+  static const char *TEND_MODES[] = { "8S", "LOOP" };
+  static const char *FREEZE_MODES[] = { "OFF", "FREEZE" };
+  static const char *ONOFF_MODES[] = { "OFF", "ON" };
+  xadd(P_LOOM, "looming", "Looming (swell)", "PERF", 0.0f, 1.0f, 1.0f, "", 0, 0);
+  xadd(P_TAPESTOP, "tape_stop", "Tape Stop", "TAPE", 0.0f, 1.0f, 0.0f, "", 2, TSTOP_MODES);
+  xadd(P_TSTOPMS, "tape_stop_ms", "Tape Stop Time", "TAPE", 50.0f, 3000.0f, 500.0f, "ms", 0, 0);
+  xadd(P_TSTARTMS, "tape_start_ms", "Tape Start Time", "TAPE", 50.0f, 3000.0f, 600.0f, "ms", 0, 0);
+  xadd(P_HALFSPEED, "half_speed", "Half Speed", "TAPE", 0.0f, 1.0f, 0.0f, "", 2, HALF_MODES);
+  xadd(P_TAPEEND, "tape_end", "Tape End", "TAPE", 0.0f, 1.0f, 0.0f, "", 2, TEND_MODES);
+  xadd(P_DLYFREEZE, "dly_freeze", "Delay Freeze", "FX - SEND", 0.0f, 1.0f, 0.0f, "", 2, FREEZE_MODES);
+  xadd(P_REVFREEZE, "rev_freeze", "Reverb Freeze", "FX - SEND", 0.0f, 1.0f, 0.0f, "", 2, FREEZE_MODES);
+  xadd(P_LINGER_RESTART, "linger_restart", "Linger Restart", "TAPE", 0.0f, 1.0f, 0.0f, "", 2, ONOFF_MODES);
+  for (int t = 0; t < 5; t++) {
+    char tc = (char)('1' + t);
+    char id[20] = { 'd','a','r','k','_','t',tc,0 };
+    char nm[28]; xcopy(nm, "T", 28); nm[1]=tc; nm[2]=0; int L=2;
+    xtn(gp, "T", t, " - TAPE");
+    xcopy(nm + L, " Darkness", 28 - L); xadd(PDARK(t), id, nm, gp, 0.0f, 36.0f, 0.0f, "st", 0, 0);
+    xcopy(id, "ctx_t", 20); id[5]=tc; id[6]=0;
+    xcopy(nm + L, " Context", 28 - L); xadd(PCTX(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
+    xcopy(id, "cld_t", 20); id[5]=tc; id[6]=0;
+    xcopy(nm + L, " Clouding", 28 - L); xadd(PCLOUD(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
+    xcopy(id, "str_t", 20); id[5]=tc; id[6]=0;
+    xcopy(nm + L, " Stress", 28 - L); xadd(PSTRESS(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
+    xcopy(id, "wgt_t", 20); id[5]=tc; id[6]=0;
+    xcopy(nm + L, " Weight", 28 - L); xadd(PWEIGHT(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
+    xcopy(id, "foc_t", 20); id[5]=tc; id[6]=0;
+    xcopy(nm + L, " Focus", 28 - L); xadd(PFOCUS(t), id, nm, gp, 0.0f, 1.0f, 0.0f, "", 0, 0);
+  }
 }
 static volatile uint32_t param_req = 1;             /* control flow counts up; audio compares */
 static float mir_brk[4], mir_glob[3];       /* FOCUS/click mirrors: vf_value edits these, VF_CHANGED writes the parameter */
@@ -300,6 +350,7 @@ typedef struct {
   float wear_jit;              /* smoothed random pitch jitter (wear) */
   int trk;                     /* mixer track: 0..4 tape, 5 drums */
   int src;                     /* 0 = live keys, 1 = sequencer, 2 = ARP */
+  int gate;                    /* 1 while key/note held (for auto-restart) */
   const vb_zone_t *z;          /* the multisample zone being played */
   float fpos;                  /* fractional position in stored samples */
   int ipos;                    /* integer position of s_cur */
@@ -341,6 +392,12 @@ static void voice_restart_loop(voice *v)          /* back to the loop start with
   v->s_nxt = ima_next(v);
 }
 static voice hiss_v; /* forward decl */
+static float a_dark[5], a_ctx[5], a_cloud[5], a_stress[5], a_weight[5], a_focus[5];
+static float a_loom = 1.0f, a_tstop = 0.0f, a_tstopms = 500.0f, a_tstartms = 600.0f;
+static int a_half = 0, a_tapeend = 0, a_dlyfreeze = 0, a_revfreeze = 0, a_linger_restart = 0;
+static float a_tape_ramp = 1.0f; /* 0 stopped .. 1 running */
+static volatile int a_bend14 = 8192; /* MIDI pitch bend center */
+static float a_bend_slew = 0.0f;     /* smoothed bend -1..1 */
 static float voice_sample(voice *v, float inc)    /* advance by inc stored samples, interpolated -1..1 */
 {
   const vb_zone_t *z = v->z;
@@ -354,14 +411,22 @@ static float voice_sample(voice *v, float inc)    /* advance by inc stored sampl
       uint32_t max_loops = (uint32_t)((8.0f * (float)z->sr + (float)loop_len - 1.0f) / (float)loop_len);
       if (max_loops < 1u) max_loops = 1u;
       /* Mellotron: melodic tape runs ~8s then stops; hiss texture loops forever */
-      if (v != &hiss_v && (uint32_t)v->loop_count + 1u >= max_loops) {
-        v->spos = z->n; v->ipos = (int)z->n; v->fpos = (float)z->n;
-        v->s_cur = 0; v->s_nxt = 0;
-        fr = 0.0f;
-        break;
+      /* tape-end mode: 0 = 8s stop (default), 1 = loop forever */
+      int end8s = (v != &hiss_v && a_tapeend == 0);
+      if (end8s && (uint32_t)v->loop_count + 1u >= max_loops) {
+        if (a_linger_restart && v->gate) {
+          v->loop_count = 0;
+          voice_restart_loop(v); /* auto-restart while held (Linger restart) */
+        } else {
+          v->spos = z->n; v->ipos = (int)z->n; v->fpos = (float)z->n;
+          v->s_cur = 0; v->s_nxt = 0;
+          fr = 0.0f;
+          break;
+        }
+      } else {
+        if (v != &hiss_v) v->loop_count++;
+        voice_restart_loop(v);                      /* ipos/fpos re-based by the caller-visible state below */
       }
-      if (v != &hiss_v) v->loop_count++;
-      voice_restart_loop(v);                      /* ipos/fpos re-based by the caller-visible state below */
       v->fpos = (float)v->ipos + fr;
       fr = v->fpos - (float)v->ipos;
     } else {
@@ -463,6 +528,12 @@ static void params_refresh(void)
   for (int t = 0; t < 6; t++)
     a_audible[t] = vibe_param_get(PMIXM(t)) < 0.5f && (!any_solo || vibe_param_get(PMIXS(t)) > 0.5f);
   for (int t = 0; t < 5; t++) {
+    a_dark[t] = vd_clamp(vibe_param_get(PDARK(t)), 0.0f, 36.0f);
+    a_ctx[t] = vd_clamp(vibe_param_get(PCTX(t)), 0.0f, 1.0f);
+    a_cloud[t] = vd_clamp(vibe_param_get(PCLOUD(t)), 0.0f, 1.0f);
+    a_stress[t] = vd_clamp(vibe_param_get(PSTRESS(t)), 0.0f, 1.0f);
+    a_weight[t] = vd_clamp(vibe_param_get(PWEIGHT(t)), 0.0f, 1.0f);
+    a_focus[t] = vd_clamp(vibe_param_get(PFOCUS(t)), 0.0f, 1.0f);
     a_env[t][0] = vibe_param_get(PENVA(t)); a_env[t][1] = vibe_param_get(PENVD(t));
     a_env[t][2] = vibe_param_get(PENVS(t)); a_env[t][3] = vibe_param_get(PENVR(t));
     a_lfor[t] = vibe_param_get(PLFOR(t)); a_lfod[t] = vibe_param_get(PLFOD(t));
@@ -474,8 +545,13 @@ static void params_refresh(void)
     int oc = (int)(vibe_param_get(PARPO(t)) + 0.5f);
     a_arpoct[t] = oc < 0 ? 1 : (oc > 2 ? 3 : oc + 1);
     a_arpg[t] = vibe_param_get(PARPG(t));
-    vd_svf_set(&a_fhp[t], vd_clamp(vibe_param_get(PHP(t)), 20.0f, 2000.0f), 0.7f, SR);
-    a_lpv[t] = vd_clamp(vibe_param_get(PLP(t)), 200.0f, 16000.0f);
+    float hp = vd_clamp(vibe_param_get(PHP(t)), 20.0f, 2000.0f);
+    float lp = vd_clamp(vibe_param_get(PLP(t)), 200.0f, 16000.0f);
+    /* Clouding = resonant LP darkness, Stress = HP tension */
+    hp = vd_clamp(hp + a_stress[t] * 2500.0f, 20.0f, 6000.0f);
+    lp = vd_clamp(lp * (1.0f - 0.80f * a_cloud[t]) + 350.0f * a_cloud[t], 200.0f, 16000.0f);
+    vd_svf_set(&a_fhp[t], hp, 0.7f, SR);
+    a_lpv[t] = lp;
     vd_svf_set(&a_flp[t], a_lpv[t], 0.7f, SR);
     a_sendrev[t] = vibe_param_get(PREV(t)); a_senddly[t] = vibe_param_get(PDLY(t));
     a_sat[t] = vd_clamp(vibe_param_get(PSAT(t)), 0.0f, 1.0f);
@@ -491,6 +567,16 @@ static void params_refresh(void)
   vd_svf_set(&a_flp[5], 3500.0f, 0.7f, SR);        /* the kit's hidden low-pass */
   a_revmix = vibe_param_get(P_REVMIX); a_dlytime = vibe_param_get(P_DLYTIME);
   a_dlyfb = vibe_param_get(P_DLYFB); a_dlymix = vibe_param_get(P_DLYMIX);
+  a_loom = vd_clamp(vibe_param_get(P_LOOM), 0.0f, 1.0f);
+  a_tstop = vibe_param_get(P_TAPESTOP) >= 0.5f ? 1.0f : 0.0f;
+  a_tstopms = vd_clamp(vibe_param_get(P_TSTOPMS), 50.0f, 3000.0f);
+  a_tstartms = vd_clamp(vibe_param_get(P_TSTARTMS), 50.0f, 3000.0f);
+  a_half = vibe_param_get(P_HALFSPEED) >= 0.5f ? 1 : 0;
+  a_tapeend = vibe_param_get(P_TAPEEND) >= 0.5f ? 1 : 0;
+  a_dlyfreeze = vibe_param_get(P_DLYFREEZE) >= 0.5f ? 1 : 0;
+  a_revfreeze = vibe_param_get(P_REVFREEZE) >= 0.5f ? 1 : 0;
+  a_linger_restart = vibe_param_get(P_LINGER_RESTART) >= 0.5f ? 1 : 0;
+
   a_song = vibe_param_get(P_SONG) > 0.5f;
   { int dk = (int)(vibe_param_get(P_DRUMKIT) + 0.5f); a_drumkit = dk < 0 ? 0 : (dk >= VB_NKITS ? VB_NKITS - 1 : dk); }
   {
@@ -523,6 +609,7 @@ static void voice_start(int pick, const vb_zone_t *z, float rate0, float vel, in
   v->s_nxt = ima_next(v);
   vd_env_set(&v->env, atk, dec, sus, rel, SR);
   vd_env_gate(&v->env, 1);
+  v->gate = 1;
   v->fh.ic1 = v->fh.ic2 = v->fl.ic1 = v->fl.ic2 = 0.0f;
   v->chp = &a_fhp[trk];
   if (filt_hz > 0.0f) { vd_svf_set(&v->own_lp, filt_hz, 0.7f, SR); v->clp = &v->own_lp; }   /* a lock's filter override */
@@ -588,7 +675,7 @@ static void held_remove(int t, int note)
 static void audio_note_off(int note)               /* live keys only (sequencer gates by voice) */
 {
   for (int i = 0; i < VOICES; i++)
-    if (V[i].src == 0 && V[i].note == note && V[i].env.stage && V[i].env.stage != 3) vd_env_gate(&V[i].env, 0);
+    if (V[i].src == 0 && V[i].note == note && V[i].env.stage && V[i].env.stage != 3) { V[i].gate = 0; vd_env_gate(&V[i].env, 0); }
 }
 
 /* ---- the note queue (control -> audio) ----------------------------------------------------------- */
@@ -1212,6 +1299,13 @@ void vibe_on_event(const vibe_event *e)
     pat_mark();
     return;
   }
+  if (e->type == VIBE_EV_MIDI) {
+    uint8_t st = e->midi[0] & 0xF0;
+    if (st == 0xE0) { /* pitch bend: far down = tape-stop feel */
+      a_bend14 = (int)e->midi[1] | ((int)e->midi[2] << 7);
+    }
+    return;
+  }
   if (e->type == VIBE_EV_BUTTON && e->down && e->id == VB_F2 && page == PG_FX) {       /* default groove */
     pat_default(&pat_scratch);
     pat_mark();
@@ -1579,6 +1673,20 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
     float slew_n = 1.0f;
     for (int n = 0; n < frames; n++) slew_n *= (1.0f - motor_slew);
     slew_n = 1.0f - slew_n;
+    /* #1 tape stop/start ramp (global transport feel) + MIDI pitch-bend tape-stop */
+    float bend = ((float)a_bend14 - 8192.0f) / 8192.0f; /* -1..1 */
+    a_bend_slew += (bend - a_bend_slew) * 0.05f;
+    float stop_target = (a_tstop > 0.5f) ? 0.0f : 1.0f;
+    /* push bend far down => tape stop effect (Melancholytron-style) */
+    if (a_bend_slew < -0.75f) {
+      float t = (-a_bend_slew - 0.75f) / 0.25f; if (t > 1.0f) t = 1.0f;
+      stop_target *= (1.0f - t);
+    }
+    float stop_ms = (stop_target < a_tape_ramp) ? a_tstopms : a_tstartms;
+    float stop_k = (float)frames / (stop_ms * 0.001f * SR);
+    if (stop_k > 1.0f) stop_k = 1.0f;
+    if (a_tape_ramp < stop_target) { a_tape_ramp += stop_k; if (a_tape_ramp > stop_target) a_tape_ramp = stop_target; }
+    else if (a_tape_ramp > stop_target) { a_tape_ramp -= stop_k; if (a_tape_ramp < stop_target) a_tape_ramp = stop_target; }
     any_active = 0;
     for (int i = 0; i < VOICES; i++) {
       voice *v = &V[i];
@@ -1617,6 +1725,15 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
           v->wear_jit += ((rnd01() * 2.0f - 1.0f) - v->wear_jit) * slew_n;
           cents += v->wear_jit * a_wear[v->trk] * 18.0f;
         }
+        /* Context: extra instability / pitch-envelope at note start */
+        if (a_ctx[v->trk] > 0.001f) {
+          float age_samp = (float)(samp_ctr + frames - v->on_samp);
+          float penv = vd_exp2(-age_samp / (0.18f * SR));
+          cents += (rnd01() * 2.0f - 1.0f) * a_ctx[v->trk] * 10.0f;
+          cents -= penv * a_ctx[v->trk] * 35.0f;
+        }
+        /* Darkness: pitch down (tape-speed style) */
+        if (a_dark[v->trk] > 0.001f) cents -= a_dark[v->trk] * 100.0f;
         cents += sag_cents;                                /* shared-capstan motor sag (above) */
         if (v->ipos < (int)v->z->ls) {                     /* tape ramp-up: a freshly engaged strip accelerates
                                                               in a few ms, playing flat before it settles
@@ -1625,7 +1742,16 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
           cents -= 20.0f * vd_exp2(-age_samp / (0.024f * SR));
         }
       }
+      /* MIDI pitch bend: +/-2 semitones; extreme down also triggers tape-stop ramp above */
+      float bend_st = a_bend_slew;
+      if (bend_st < -0.75f) bend_st = -0.75f;
+      cents += bend_st * 200.0f;
       v->mfac = v->rate0 * vd_exp2(cents / 1200.0f);
+      if (v->trk < 5) {
+        float sp = a_tape_ramp;
+        if (a_half) sp *= 0.5f;
+        v->mfac *= sp;
+      }
     }
   }
   /* the sequencer clock: the host's song position while the DAW / a MIDI clock plays, else our own
@@ -1677,7 +1803,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
         int t = pd->t;
         if (trk_gate[t] > 0) {
           int oi = trk_voice[t];
-          if (oi >= 0 && V[oi].env.stage) vd_env_gate(&V[oi].env, 0);
+          if (oi >= 0 && V[oi].env.stage) { V[oi].gate = 0; vd_env_gate(&V[oi].env, 0); }
           vibe_midi_send_at((uint8_t)(0x80 + t), trk_note[t], 0, n);
         }
         float vel = pd->vel / 127.0f;
@@ -1711,7 +1837,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
       }
       if (arp_gate_ct[t] > 0 && --arp_gate_ct[t] == 0) {
         int oi = arp_voice[t];
-        if (oi >= 0 && V[oi].env.stage && V[oi].env.stage != 3) vd_env_gate(&V[oi].env, 0);
+        if (oi >= 0 && V[oi].env.stage && V[oi].env.stage != 3) { V[oi].gate = 0; vd_env_gate(&V[oi].env, 0); }
       }
     }
     float tsum[6] = { 0, 0, 0, 0, 0, 0 };
@@ -1722,8 +1848,21 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
       float sf = vd_svf_tick(&v->fh, v->chp, s).hp;   /* per-track HP/LP (Sloop SOUND), lock override on LP */
       sf = vd_svf_tick(&v->fl, v->clp, sf).lp;
       if (v->trk < 5 && a_sat[v->trk] > 0.001f) sf = vd_tanh(sf * a_satdrv[v->trk]) * a_satgain[v->trk];  /* per-track saturation */
+      if (v->trk < 5) {
+        /* Weight = body, Focus = clarity */
+        float wf = 1.0f + a_weight[v->trk] * 0.20f - a_focus[v->trk] * 0.05f;
+        sf *= wf;
+        if (a_focus[v->trk] > 0.001f) sf = vd_tanh(sf * (1.0f + a_focus[v->trk] * 0.8f)) * (1.0f / (1.0f + a_focus[v->trk] * 0.25f));
+      }
       float e = vd_env_next(&v->env);
       if (!v->z->looped && v->spos >= v->z->n) vd_env_gate(&v->env, 0); /* one-shot spent: release from any stage, else drum voices leak forever (stage 2 never self-terminates) */
+      /* Linger restart: auto-restart while held after fade/end */
+      if (a_linger_restart && v->gate && v->trk < 5 && v->env.stage == 0) {
+        voice_restart_loop(v);
+        v->loop_count = 0;
+        vd_env_gate(&v->env, 1);
+        e = vd_env_next(&v->env);
+      }
       tsum[v->trk] += sf * e * v->vel * 0.9f;
     }
     for (int t = 0; t < 5; t++) {                        /* per-track wear: dropout dips + crackle pops */
@@ -1752,18 +1891,22 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
       if (dsamp < 1) dsamp = 1; else if (dsamp > 47999) dsamp = 47999;
       float dwL = dly_buf[0][(dly_w - dsamp + 48000) % 48000];
       float dwR = dly_buf[1][(dly_w - dsamp + 48000) % 48000];
-      dly_buf[0][dly_w] = dvinL + dwL * a_dlyfb;
-      dly_buf[1][dly_w] = dvinR + dwR * a_dlyfb;
+      float dfb = a_dlyfreeze ? 0.97f : a_dlyfb;
+      float dinL = a_dlyfreeze ? 0.0f : dvinL;
+      float dinR = a_dlyfreeze ? 0.0f : dvinR;
+      dly_buf[0][dly_w] = dinL + dwL * dfb;
+      dly_buf[1][dly_w] = dinR + dwR * dfb;
       dly_w = (dly_w + 1) % 48000;
       float rw[2] = { 0.0f, 0.0f };
-      float rins[2] = { rvinL, rvinR };
+      float rins[2] = { a_revfreeze ? 0.0f : rvinL, a_revfreeze ? 0.0f : rvinR };
+      float rfb = a_revfreeze ? 0.995f : 0.84f;
       for (int ch = 0; ch < 2; ch++) {
         float rout = 0.0f;
         for (int c = 0; c < 4; c++) {
           float *b = rev_buf[ch][c];
           int i = rev_idx[ch][c];
           float y = b[i];
-          b[i] = rins[ch] * 0.25f + y * 0.84f;
+          b[i] = rins[ch] * 0.25f + y * rfb;
           rout += y;
           rev_idx[ch][c] = (i + 1 >= rev_clen[c]) ? 0 : i + 1;
         }
@@ -1803,7 +1946,7 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
       hiss_v.s_cur = ima_next(&hiss_v);
       hiss_v.s_nxt = ima_next(&hiss_v);
     }
-    float hv = voice_sample(&hiss_v, (float)hiss_v.z->sr / SR) * a_hiss * 0.35f * hiss_gate;   /* the tape hiss loop */
+    float hv = voice_sample(&hiss_v, (float)hiss_v.z->sr / SR) * a_hiss * 0.35f * hiss_gate * (0.15f + 0.85f * a_tape_ramp);   /* the tape hiss loop */
     xL = vd_tanh(xL * drive) * sat_gain + nz_amt + hv;      /* Broken saturation + noise + hiss */
     xR = vd_tanh(xR * drive) * sat_gain + nz_amt + hv;
     xL *= dip_gain; xR *= dip_gain;
@@ -1816,8 +1959,9 @@ void vibe_on_audio(const float *in, float *out_l, float *out_r, int frames)
     tp_lp[1] += tp_klp * (tp_hpy[1] - tp_lp[1]);
     xL = tp_hpy[0] + tp_lp[0] * 0.1875f;
     xR = tp_hpy[1] + tp_lp[1] * 0.1875f;
-    out_l[n] = vd_tanh(xL * a_master * 1.6f) * 0.85f;       /* master + gentle limiter */
-    out_r[n] = vd_tanh(xR * a_master * 1.6f) * 0.85f;
+    float loom = a_loom * a_loom; /* Looming: expression swell, default full */
+    out_l[n] = vd_tanh(xL * a_master * loom * 1.6f) * 0.85f;       /* master + gentle limiter */
+    out_r[n] = vd_tanh(xR * a_master * loom * 1.6f) * 0.85f;
   }
 }
 
