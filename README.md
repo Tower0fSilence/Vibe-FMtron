@@ -1,14 +1,8 @@
 # VIBE FMTRON
 
-**A Mellotron-style tape rompler groovebox, native for VIBE FM** — the FM-1
-[FMtron](https://github.com/Tower0fSilence/FMtron) firmware ported to a native
-[VIBE FM SDK](https://github.com/Vibe-FM-SDK/vibe-fm-sdk) firmware: one `.wasm`
-that runs in the VIBE FM plugin (DAW), in the browser, and on the VIBE FM
-hardware.
+**A Mellotron-style tape groovebox for VIBE FM** — real tape-style instruments, a full sequencer, and hands-on tape controls in one `.wasm` that runs in the VIBE FM plugin (DAW), browser, and hardware.
 
-Free and open source (**GPL-3.0**), based on Felucca / SLOOP by Leo Kuroshita
-(@kurogedelic), Hügelton Instruments. Built with the VIBE FM SDK (Apache-2.0,
-vendored under `sdk/`).
+Free and open source (**GPL-3.0**), based on Felucca / SLOOP by Leo Kuroshita (@kurogedelic), Hügelton Instruments. Built with the VIBE FM SDK (Apache-2.0, vendored under `sdk/`).
 
 <p align="center">
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/cheat.html"><b>Cheat sheet</b></a> ·
@@ -16,6 +10,14 @@ vendored under `sdk/`).
 <a href="https://tower0fsilence.github.io/Vibe-FMtron/editor.html"><b>Editor &amp; Installer</b></a> ·
 <a href="https://github.com/Tower0fSilence/Vibe-FMtron/releases/tag/v0.15.51"><b>Download v0.15.51</b></a>
 </p>
+
+**Why it’s strong:**
+- **33 multisampled CC0 tape instruments + 8 drum kits** in one firmware (no sample hunting needed).
+- **6 tracks + audio in:** 5 tape tracks, 1 drum track, and external audio through the tape/Broken Machine chain.
+- **Real tape character:** per-track SAT / WOW / FLUT / WEAR, varispeed, tape hiss, and Broken Machine (filter/sat/noise/motor).
+- **Performance controls:** Darkness, Context, Clouding/Stress, Weight/Focus, Looming swell, tape stop/start, half-speed, 8s/loop end, delay/reverb freeze, linger restart, and MIDI pitch-bend tape-stop.
+- **Groovebox workflow:** 64-step sequencing, song/sections, locks/nudges/fills, arp, mixer, and DAW sync/MIDI out.
+- **Easy to use:** browser emulator, custom Editor page, and bank editor for custom WAV/imported banks.
 
 ## Vibe FM additions
 
